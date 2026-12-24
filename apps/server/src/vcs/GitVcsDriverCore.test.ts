@@ -9159,6 +9159,20 @@ it.layer(layerTest)("GitVcsDriver core integration", (it) => {
           const recordedHead = yield* git(submoduleRepo, ["rev-parse", "HEAD"]);
           yield* writeTextFile(submoduleRepo, "SHARED.md", "# newer remote default\n");
           yield* git(submoduleRepo, ["commit", "-am", "advance remote default"]);
+          // Only the source checkout still has this blob, so downloading it again would fail.
+          const recordedBlob = yield* git(submoduleRepo, [
+            "rev-parse",
+            `${recordedHead}:SHARED.md`,
+          ]);
+          yield* fileSystem.remove(
+            pathService.join(
+              submoduleRepo,
+              ".git",
+              "objects",
+              recordedBlob.slice(0, 2),
+              recordedBlob.slice(2),
+            ),
+          );
 
           const updateStarted = yield* Deferred.make<void>();
           const releaseUpdate = yield* Deferred.make<void>();
@@ -9167,8 +9181,8 @@ it.layer(layerTest)("GitVcsDriver core integration", (it) => {
             Effect.gen(function* () {
               if (
                 ChildProcess.isStandardCommand(command) &&
-                command.args[0] === "submodule" &&
-                command.args[1] === "update"
+                command.args.includes("submodule") &&
+                command.args.includes("update")
               ) {
                 yield* Deferred.succeed(updateStarted, undefined);
                 yield* Deferred.await(releaseUpdate);
@@ -9218,6 +9232,8 @@ it.layer(layerTest)("GitVcsDriver core integration", (it) => {
           yield* Fiber.join(creation);
 
           assert.deepEqual(yield* Ref.get(finished), [{ ok: true, detail: null }]);
+          yield* fileSystem.remove(pathService.join(cwd, ".git", "modules"), { recursive: true });
+          yield* git(pathService.join(worktreePath, "shared"), ["fsck", "--no-progress"]);
           assert.equal(
             yield* fileSystem.exists(pathService.join(worktreePath, "shared", "SHARED.md")),
             true,

@@ -10638,14 +10638,27 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
         yield* progress.onSubmodulesStarted();
       }
       const onSubmoduleLine = progress?.onSubmoduleLine;
-      const updateSubmodules = (paths: readonly string[], cwd = worktreePath) =>
+      const updateSubmodules = (
+        paths: readonly string[],
+        cwd = worktreePath,
+        borrowEnv?: NodeJS.ProcessEnv,
+      ) =>
         runGit(
           "GitVcsDriver.createWorktree.updateSubmodules",
           cwd,
           [
+            ...(borrowEnv
+              ? [
+                  "-c",
+                  "submodule.alternateLocation=superproject",
+                  "-c",
+                  "submodule.alternateErrorStrategy=ignore",
+                ]
+              : []),
             "submodule",
             "update",
             "--init",
+            ...(borrowEnv ? ["--dissociate"] : []),
             ...(submoduleMode.value === "recursive" ? ["--recursive"] : []),
             // Git reports transfer progress to a pipe only when forced.
             ...(onSubmoduleLine ? ["--progress"] : []),
@@ -10659,9 +10672,10 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
           {
             // Cloning scales with remote size; let it finish or be cancelled, like worktree add.
             timeoutMs: null,
+            env: borrowEnv,
             ...(onSubmoduleLine
               ? {
-                  env: { LANGUAGE: "C" },
+                  env: { ...borrowEnv, LANGUAGE: "C" },
                   progress: { onStdoutLine: onSubmoduleLine, onStderrLine: onSubmoduleLine },
                   // Progress for many submodules can pass the output cap; truncate instead of failing.
                   appendTruncationMarker: true,
@@ -10787,6 +10801,24 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
           );
         }
       });
+      // Git borrows from `modules/<name>` beside each alternate object store, but a linked worktree
+      // has the source's store as its own. Behind an empty store it becomes an alternate.
+      const updateFromLocalModules = Effect.gen(function* () {
+        const commonDir = yield* resolveGitCommonDir(worktreePath);
+        if (!(yield* fileSystem.exists(path.join(commonDir, "modules")))) return false;
+        const emptyObjects = yield* fileSystem.makeTempDirectoryScoped({
+          prefix: "t3code-submodule-objects-",
+        });
+        yield* updateSubmodules(
+          [],
+          worktreePath,
+          privateObjectDirectoryEnv(emptyObjects, path.join(commonDir, "objects"), ""),
+        );
+        return true;
+      }).pipe(
+        Effect.scoped,
+        Effect.orElseSucceed(() => false),
+      );
       // Registering submodule URLs writes the shared config; the clones that follow do not.
       yield* runGit(
         "GitVcsDriver.createWorktree.initSubmodules",
@@ -10795,7 +10827,12 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
         { writesSharedConfig: true },
       ).pipe(
         Effect.andThen(checkOutUncheckedSubmodules(worktreePath)),
-        Effect.andThen(updateSubmodules([])),
+        Effect.andThen(updateFromLocalModules),
+        Effect.flatMap((updated) =>
+          updated
+            ? Effect.void
+            : updateSubmodules([]).pipe(Effect.andThen(checkOutUncheckedSubmodules(worktreePath))),
+        ),
         Effect.matchEffect({
           onFailure: (cause) =>
             Effect.logWarning("worktree submodule checkout failed; submodules may be incomplete", {
