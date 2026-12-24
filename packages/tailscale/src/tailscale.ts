@@ -768,14 +768,18 @@ const TAILSCALE_SERVE_REPAIR_INTERVAL = Duration.seconds(30);
 
 /** Why a `tailscale` command failed and what to do next, without quoting the CLI's own output. */
 const tailscaleFailureReason = (
-  cause: TailscaleCommandError | TailscaleStatusParseError,
+  cause: TailscaleCommandError | TailscaleStatusParseError | TailscaleServeHttpsDisabledError,
   command: string,
 ) => {
-  const diagnostic =
-    cause._tag === "TailscaleCommandExitError" ? cause.stderrDiagnostic : undefined;
-  if (diagnostic === "not-logged-in") return "Tailscale is logged out. Run `tailscale up`.";
-  if (diagnostic === "not-running") return "Tailscale is not running. Check `tailscale status`.";
-  return `${cause.message} Run \`${command}\` by hand to see why.`;
+  if (cause._tag === "TailscaleServeHttpsDisabledError") return cause.message;
+  switch (cause._tag === "TailscaleCommandExitError" ? cause.stderrDiagnostic : undefined) {
+    case "not-logged-in":
+      return "Tailscale is logged out. Run `tailscale up`.";
+    case "not-running":
+      return "Tailscale is not running. Check `tailscale status`.";
+    default:
+      return `${cause.message} Run \`${command}\` by hand to see why.`;
+  }
 };
 
 /**
@@ -818,7 +822,7 @@ export const manageTailscaleServe = Effect.fn("tailscale.manageTailscaleServe")(
       const holder = yield* readHolder.pipe(
         Effect.catch((cause) =>
           Effect.logWarning(
-            `Tailscale Serve left off; its current routes could not be read: ${tailscaleFailureReason(cause, "tailscale serve status")}`,
+            `Tailscale Serve left off; its current routes could not be read: ${tailscaleFailureReason(cause, "tailscale serve status --json")}`,
             { cause, localPort: route.localPort, servePort: route.servePort },
           ).pipe(Effect.as("unreadable" as const)),
         ),
@@ -852,16 +856,12 @@ export const manageTailscaleServe = Effect.fn("tailscale.manageTailscaleServe")(
             cause._tag === "TailscaleCommandExitError" ? cause.stderrDiagnostic : undefined;
           // Only an install that cannot proxy to this host fails the same way every time.
           const permanent = diagnostic === "unsupported-target";
+          const command = `tailscale serve --bg --https=${route.servePort} "http://${route.urlHost}:${route.localPort}"`;
           const reason =
-            cause._tag === "TailscaleServeHttpsDisabledError"
-              ? cause.message
-              : // Only Linux tailscaled has an operator, and reading the routes above needs none.
-                diagnostic === "permission-denied" && platform === "linux"
-                ? "This user is not Tailscale's operator. Run `sudo tailscale set --operator=$USER` once."
-                : tailscaleFailureReason(
-                    cause,
-                    `tailscale serve --bg --https=${route.servePort} http://${route.urlHost}:${route.localPort}`,
-                  );
+            // Only Linux tailscaled has an operator. It can still refuse one, e.g. for a path another port serves.
+            diagnostic === "permission-denied" && platform === "linux"
+              ? `Tailscale refused this user. Run \`sudo tailscale set --operator=$USER\` once, or \`${command}\` by hand to see why.`
+              : tailscaleFailureReason(cause, command);
           return Effect.logWarning(
             permanent
               ? `Tailscale Serve left off; this Tailscale install can only proxy to localhost, not ${route.urlHost}. Bind --host 127.0.0.1 or 0.0.0.0 instead`
