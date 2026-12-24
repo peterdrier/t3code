@@ -51,6 +51,7 @@ import {
   useWorkspaceTabsSelector,
 } from "../layout/workspace/WorkspaceTabsContext";
 import { openSettings } from "../settings/settings-navigation";
+import { useThreadListShelfPreferences } from "../threads/use-thread-list-shelf-preferences";
 import { useSelectWorkspaceTab } from "../layout/workspace/useSelectWorkspaceTab";
 import { useSelectWorkspaceDetail } from "../layout/workspace/useSelectWorkspaceDetail";
 import { WorkspaceListEmptyDetail } from "../layout/workspace/WorkspaceListEmptyDetail";
@@ -157,6 +158,7 @@ export function HomeRouteScreen() {
     setSelectedEnvironmentId,
     setSelectedProjectKey,
   } = useHomeListOptions(availableEnvironmentIds);
+  const { boringSidebarEnabled, toggleBoringSidebar } = useThreadListShelfPreferences();
   const selectedEnvironmentId = listOptions.selectedEnvironmentId;
   const projectScopes = useMemo(
     () =>
@@ -231,6 +233,8 @@ export function HomeRouteScreen() {
               selectedProjectKey,
               onEnvironmentChange: setSelectedEnvironmentId,
               onProjectChange: setSelectedProjectKey,
+              boringSidebarEnabled,
+              onToggleBoringSidebar: toggleBoringSidebar,
               ...(hasSelectableThreads && !effectiveSelection.active
                 ? { onSelectThreads: () => setSelection(enterThreadSelection()) }
                 : {}),

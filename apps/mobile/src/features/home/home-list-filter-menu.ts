@@ -54,6 +54,8 @@ export function buildHomeListFilterMenuItems(
     readonly onEnvironmentChange: (environmentId: EnvironmentId | null) => void;
     readonly onProjectChange: (projectKey: string | null) => void;
     readonly onSelectThreads?: () => void;
+    readonly boringSidebarEnabled: boolean;
+    readonly onToggleBoringSidebar: () => void;
   },
   resolve: MessageResolver = mSource,
 ): AppBarMenuItem[] {
@@ -68,6 +70,14 @@ export function buildHomeListFilterMenuItems(
           },
         ]
       : []),
+    {
+      id: "toggle-boring-sidebar",
+      title: props.boringSidebarEnabled
+        ? resolve(msg("Turn off boring sidebar"))
+        : resolve(msg("Turn on boring sidebar")),
+      icon: "folder",
+      onPress: props.onToggleBoringSidebar,
+    },
     {
       id: "environment",
       title: resolve(msg({ context: "filter menu heading" })`Environment`),

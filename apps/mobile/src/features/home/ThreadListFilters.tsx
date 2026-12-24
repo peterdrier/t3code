@@ -3,6 +3,7 @@ import { Pressable, ScrollView } from "react-native";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { Chip } from "../../components/ui/Chip";
 import { ListFilterMenu } from "../layout/workspace/ListFilterMenu";
+import { useThreadListShelfPreferences } from "../threads/use-thread-list-shelf-preferences";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type {
@@ -24,6 +25,7 @@ export function ThreadListFilters(props: {
 }) {
   const gt = useGT();
   const { themeAppearance } = useAppearancePreferences();
+  const { boringSidebarEnabled, toggleBoringSidebar } = useThreadListShelfPreferences();
   const selectedEnvironment = props.environments.find(
     (environment) => environment.environmentId === props.selectedEnvironmentId,
   );
@@ -107,6 +109,13 @@ export function ThreadListFilters(props: {
           <SymbolView name="xmark.circle.fill" size={18} tintColorClassName="accent-icon-muted" />
         </Pressable>
       ) : null}
+      <Chip
+        label={boringSidebarEnabled ? gt`Turn off boring sidebar` : gt`Turn on boring sidebar`}
+        icon="folder"
+        glass
+        colorScheme={themeAppearance}
+        onPress={toggleBoringSidebar}
+      />
       {props.onToggleSelectionMode ? (
         <Chip
           label={gt({ context: "verb, enters multi-select mode for threads" })`Select`}

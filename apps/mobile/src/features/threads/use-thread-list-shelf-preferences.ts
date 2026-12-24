@@ -54,6 +54,12 @@ export function useThreadListShelfPreferences() {
       }),
     });
   };
+  const toggleBoringSidebar = () => {
+    if (!loaded) return;
+    void savePreferences({
+      transform: (current) => ({ boringSidebarEnabled: current.boringSidebarEnabled !== true }),
+    });
+  };
   const toggleProjectFolder = (folderKey: string) => {
     if (!loaded) return;
     void savePreferences({
@@ -91,6 +97,7 @@ export function useThreadListShelfPreferences() {
     toggleSettledShelf,
     toggleSnoozedShelf,
     toggleWorkingShelf,
+    toggleBoringSidebar,
     toggleProjectFolder,
   } as const;
 }

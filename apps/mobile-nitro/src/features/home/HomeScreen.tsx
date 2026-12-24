@@ -552,6 +552,9 @@ function observeInbox(
 const tracksInboxReturns = (preferences: Preferences) =>
   preferences.workingShelfEnabled && !preferences.boringSidebarEnabled;
 
+const toggleBoringSidebar = () =>
+  void savePreferences({ boringSidebarEnabled: !readPreferences().boringSidebarEnabled });
+
 /**
  * Covered Chats holds its rows, but a thread's place in the inbox is set when it is seen to stop
  * working. These keep seeing that, and read the setting live: Settings can change it meanwhile.
@@ -749,7 +752,10 @@ function ChatsContent() {
     [],
   );
   const machineByEnvironmentId = listEnvironments.machineByEnvironmentId;
-  const { chipGroups, chipsKey } = useMemo(() => {
+  const boringSidebarToggleLabel = preferences.boringSidebarEnabled
+    ? m(msg("Turn off boring sidebar"))
+    : m(msg("Turn on boring sidebar"));
+  const { chipGroups, listChips, chipsKey } = useMemo(() => {
     const chipGroups = [
       filterGroup(
         m(msg({ context: "filter menu heading" })`Environment`),
@@ -775,8 +781,19 @@ function ChatsContent() {
         (value) => saveFilters({ projectKey: value === "all" ? null : value }),
       ),
     ];
-    return { chipGroups, chipsKey: JSON.stringify(chipGroups.map((group) => group.items)) };
+    const listChips: ReadonlyArray<FilterGroup | ChipButton> = [
+      ...chipGroups,
+      {
+        id: "toggle-boring-sidebar",
+        label: boringSidebarToggleLabel,
+        icon: "folder",
+        onPress: toggleBoringSidebar,
+      },
+    ];
+    const chipsKey = `${JSON.stringify(chipGroups.map((group) => group.items))}:${boringSidebarToggleLabel}`;
+    return { chipGroups, listChips, chipsKey };
   }, [
+    boringSidebarToggleLabel,
     environmentFilter,
     filterEnvironments,
     m,
@@ -785,7 +802,6 @@ function ChatsContent() {
     projectOptions,
     saveFilters,
   ]);
-  const listChips: ReadonlyArray<FilterGroup | ChipButton> = chipGroups;
 
   const searchEnvironmentIds =
     environmentFilter === "all"
@@ -1833,17 +1849,27 @@ function ChatsContent() {
           field: searchField,
         }}
         {...(headerFilterGroups.length > 0 ? { filters: filterMenu(headerFilterGroups) } : {})}
-        {...(Platform.OS === "android" && hasVisibleThreads && !selectionMode
+        {...(Platform.OS === "android" && environmentCount > 0
           ? {
               menu: {
                 title: m(msg("More actions")),
                 items: [
                   {
-                    id: "select-threads",
-                    title: m(msg("Select threads")),
-                    icon: "checkmark.circle",
-                    onPress: () => startMultiSelect(),
+                    id: "toggle-boring-sidebar",
+                    title: boringSidebarToggleLabel,
+                    icon: "folder",
+                    onPress: toggleBoringSidebar,
                   },
+                  ...(hasVisibleThreads && !selectionMode
+                    ? [
+                        {
+                          id: "select-threads",
+                          title: m(msg("Select threads")),
+                          icon: "checkmark.circle",
+                          onPress: () => startMultiSelect(),
+                        },
+                      ]
+                    : []),
                 ],
               },
             }
