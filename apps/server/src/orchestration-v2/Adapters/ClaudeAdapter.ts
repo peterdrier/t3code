@@ -6258,9 +6258,10 @@ interface ActiveClaudeTurnContext {
   // MCP app notes this turn's prompt carries, recorded as delivered only if the turn completes.
   appContextOffered?: ReadonlyMap<string, string> | undefined;
   promptStarted: boolean;
-  // Claude requested a reply to the started prompt, so its transcript holds the prompt. One stopped
-  // earlier, while a hook or a local command such as /compact ran, can be missing from it.
-  promptRequested: boolean;
+  // The prompt, once Claude requests a reply to it in a turn of its own: only then is it known to be
+  // in the transcript. A stop during a prompt hook or /compact comes before that. Null for good
+  // after a compaction, since Claude cannot resume at an earlier prompt.
+  resumablePromptUuid: string | null | undefined;
   nativeWakeStarted: boolean;
   gatedFramesBeforeEcho: number;
   readonly heldRootFrames: Array<SDKMessage>;
@@ -6299,15 +6300,11 @@ interface ActiveClaudeTurnContext {
   fastModeRefusal: string | undefined;
 }
 
-// A turn stopped before any reply ends at its own prompt. Claude can store a prompt under the uuid
-// of a steer sent after it, and cannot resume at a prompt it has since compacted.
+// A turn stopped before any reply ends at its own prompt. With steers there is no telling: Claude
+// can store the prompt under the uuid of a steer sent after it.
 const claudeTurnTranscriptCursor = (context: ActiveClaudeTurnContext): string | null =>
   context.nativeMessageCursor ??
-  (context.promptRequested &&
-  context.steerUuids.size === 0 &&
-  context.resumableEntryUuid !== undefined
-    ? context.promptUuid
-    : null);
+  (context.steerUuids.size === 0 ? (context.resumablePromptUuid ?? null) : null);
 
 interface ActiveClaudeProviderRetry {
   readonly retry: OrchestrationV2ProviderRetry;
@@ -13437,7 +13434,15 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
                 message.status === "requesting") ||
               (lifecycle?.state === "started" && lifecycle.uuid === context.promptUuid)
             ) {
-              context.promptRequested ||= message.type === "system" && context.promptStarted;
+              if (
+                message.type === "system" &&
+                context.promptStarted &&
+                // Frames before the echo belong to another turn, which can take the prompt in.
+                context.gatedFramesBeforeEcho === 0 &&
+                context.resumablePromptUuid === undefined
+              ) {
+                context.resumablePromptUuid = context.promptUuid;
+              }
               // The first request can take seconds after startup. Show normal turn activity while it runs.
               if (reportedStartupPhase !== undefined) yield* reportStartupPhase(undefined);
               const since = yield* DateTime.now;
@@ -13842,6 +13847,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
             (message.type === "system" && message.subtype === "compact_boundary")
           ) {
             context.resumableEntryUuid = undefined;
+            context.resumablePromptUuid = null;
           }
 
           if (message.type === "assistant" && input.replayed !== true) {
@@ -17246,7 +17252,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
                   ? "confirmed"
                   : "pending",
               promptStarted: false,
-              promptRequested: false,
+              resumablePromptUuid: undefined,
               nativeWakeStarted: false,
               gatedFramesBeforeEcho: 0,
               heldRootFrames: [],

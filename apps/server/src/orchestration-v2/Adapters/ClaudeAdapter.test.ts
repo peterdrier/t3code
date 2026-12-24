@@ -8026,11 +8026,17 @@ describe("ClaudeAdapter rollback", () => {
     { stopped: "before its request", cursor: "none" },
     { stopped: "after a steer", cursor: "none" },
     { stopped: "after compacting", cursor: "none" },
+    { stopped: "inside another turn", cursor: "none" },
   ] as const)(
     "a turn stopped $stopped after a rollback has cursor $cursor",
     ({ stopped, cursor }) =>
       Effect.gen(function* () {
-        const h = yield* makeClaudeHarness();
+        const h = yield* makeClaudeHarness({
+          query: {
+            onInterrupt: (claude) =>
+              claude.emit(F.result({ isError: true, terminalReason: "aborted_streaming" })),
+          },
+        });
         const pinnedHead = "00000000-0000-4000-8000-000000025510";
         const replyUuid = "00000000-0000-4000-8000-000000041125";
         const pinnedThread: OrchestrationV2ProviderThread = {
@@ -8049,6 +8055,13 @@ describe("ClaudeAdapter rollback", () => {
         assert.equal(h.claude.latestOptions()?.resumeSessionAt, pinnedHead);
         const promptUuid = h.claude.promptUuid(0);
         const expectedCursor = { reply: replyUuid, prompt: promptUuid, none: null }[cursor];
+        if (stopped === "inside another turn") {
+          yield* h.claude.emitAndWait(
+            F.streamDelta({ type: "message_start", message: { id: "other-turn" } }),
+          );
+        }
+        // A request from before the prompt started is not for it.
+        if (stopped === "before its request") yield* h.claude.emitAndWait(F.status("requesting"));
         yield* h.claude.emitAndWait(F.commandLifecycle(promptUuid, "started"));
         if (stopped !== "before its request") {
           yield* h.claude.emitAndWait(F.status("requesting"));
