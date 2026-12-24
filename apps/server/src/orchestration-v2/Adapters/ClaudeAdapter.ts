@@ -6258,6 +6258,9 @@ interface ActiveClaudeTurnContext {
   // MCP app notes this turn's prompt carries, recorded as delivered only if the turn completes.
   appContextOffered?: ReadonlyMap<string, string> | undefined;
   promptStarted: boolean;
+  // Claude requested a reply to the started prompt, so its transcript holds the prompt. One stopped
+  // earlier, while a hook or a local command such as /compact ran, can be missing from it.
+  promptRequested: boolean;
   nativeWakeStarted: boolean;
   gatedFramesBeforeEcho: number;
   readonly heldRootFrames: Array<SDKMessage>;
@@ -6295,6 +6298,16 @@ interface ActiveClaudeTurnContext {
   // Claude Code keeps reporting Fast as on when the API refuses it, so only this text tells.
   fastModeRefusal: string | undefined;
 }
+
+// A turn stopped before any reply ends at its own prompt. Claude can store a prompt under the uuid
+// of a steer sent after it, and cannot resume at a prompt it has since compacted.
+const claudeTurnTranscriptCursor = (context: ActiveClaudeTurnContext): string | null =>
+  context.nativeMessageCursor ??
+  (context.promptRequested &&
+  context.steerUuids.size === 0 &&
+  context.resumableEntryUuid !== undefined
+    ? context.promptUuid
+    : null);
 
 interface ActiveClaudeProviderRetry {
   readonly retry: OrchestrationV2ProviderRetry;
@@ -9007,7 +9020,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
           runAttemptId: input.context.input.attemptId,
           nativeTurnRef: {
             driver: CLAUDE_PROVIDER,
-            nativeId: input.context.nativeMessageCursor ?? input.context.nativeTurnId,
+            nativeId: claudeTurnTranscriptCursor(input.context) ?? input.context.nativeTurnId,
             strength: "weak",
           },
           ordinal: input.context.providerTurnOrdinal,
@@ -12133,7 +12146,8 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
                 const owedWakeTasks = yield* owedWakeTasksForNativeThread(nativeThreadId);
                 // A stopped turn that wrote to the transcript moved past the pinned head.
                 const clearConversationHead =
-                  (input.status === "completed" || input.context.nativeMessageCursor !== null) &&
+                  (input.status === "completed" ||
+                    claudeTurnTranscriptCursor(input.context) !== null) &&
                   input.context.input.providerThread.nativeConversationHeadRef !== null;
                 const goal = goalsByNativeThread.get(nativeThreadId);
                 const goalChecked = goalCheckedTurns.delete(input.context.providerTurnId);
@@ -13423,6 +13437,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
                 message.status === "requesting") ||
               (lifecycle?.state === "started" && lifecycle.uuid === context.promptUuid)
             ) {
+              context.promptRequested ||= message.type === "system" && context.promptStarted;
               // The first request can take seconds after startup. Show normal turn activity while it runs.
               if (reportedStartupPhase !== undefined) yield* reportStartupPhase(undefined);
               const since = yield* DateTime.now;
@@ -17231,6 +17246,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
                   ? "confirmed"
                   : "pending",
               promptStarted: false,
+              promptRequested: false,
               nativeWakeStarted: false,
               gatedFramesBeforeEcho: 0,
               heldRootFrames: [],

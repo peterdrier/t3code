@@ -8019,15 +8019,20 @@ describe("ClaudeAdapter rollback", () => {
       }).pipe(Effect.provide(layerAdapterTest)),
   );
 
+  // Claude refuses every later message when it has no record of the cursor, so no cursor is safer.
   it.effect.each([
-    { withOutput: true, expectedHeadAfterInterrupt: undefined },
-    { withOutput: false, expectedHeadAfterInterrupt: "00000000-0000-4000-8000-000000025510" },
-  ])(
-    "interrupted turn after rollback (withOutput=$withOutput) updates resumeSessionAt",
-    ({ withOutput, expectedHeadAfterInterrupt }) =>
+    { stopped: "after a reply", cursor: "reply" },
+    { stopped: "after its request", cursor: "prompt" },
+    { stopped: "before its request", cursor: "none" },
+    { stopped: "after a steer", cursor: "none" },
+    { stopped: "after compacting", cursor: "none" },
+  ] as const)(
+    "a turn stopped $stopped after a rollback has cursor $cursor",
+    ({ stopped, cursor }) =>
       Effect.gen(function* () {
         const h = yield* makeClaudeHarness();
         const pinnedHead = "00000000-0000-4000-8000-000000025510";
+        const replyUuid = "00000000-0000-4000-8000-000000041125";
         const pinnedThread: OrchestrationV2ProviderThread = {
           ...h.providerThread,
           nativeConversationHeadRef: {
@@ -8036,14 +8041,26 @@ describe("ClaudeAdapter rollback", () => {
             strength: "weak",
           },
         };
-        yield* h.startTurn("Run sleep 60.", {
+        const turn = yield* h.startTurn("Run sleep 60.", {
           providerThread: pinnedThread,
           providerTurnOrdinal: 2,
           nativeThreadHasTurns: true,
         });
         assert.equal(h.claude.latestOptions()?.resumeSessionAt, pinnedHead);
-        if (withOutput) {
-          yield* h.claude.emitAndWait(F.assistantText("Noted. Running sleep."));
+        const promptUuid = h.claude.promptUuid(0);
+        const expectedCursor = { reply: replyUuid, prompt: promptUuid, none: null }[cursor];
+        yield* h.claude.emitAndWait(F.commandLifecycle(promptUuid, "started"));
+        if (stopped !== "before its request") {
+          yield* h.claude.emitAndWait(F.status("requesting"));
+        }
+        if (stopped === "after a reply") {
+          yield* h.claude.emitAndWait(F.assistantText("Running sleep.", { uuid: replyUuid }));
+        }
+        if (stopped === "after a steer") yield* h.steerTurn(turn, "Make it 30.");
+        if (stopped === "after compacting") {
+          yield* h.claude.emitAndWait(
+            F.compactBoundary({ trigger: "auto", pre_tokens: 1500, post_tokens: 400 }),
+          );
         }
         const activeTurn = yield* h.harness.awaitEventOf("provider_turn.updated");
         yield* h.runtime.interruptTurn({
@@ -8052,6 +8069,28 @@ describe("ClaudeAdapter rollback", () => {
         });
         assert.equal((yield* h.awaitTerminal(1)).status, "interrupted");
         const afterInterrupt = h.lastProviderThread();
+        const stoppedTurn = h.lastProviderTurn();
+        const rolledBackTo = yield* h.runtime
+          .rollbackThread({
+            providerThread: afterInterrupt,
+            target: {
+              type: "provider_turn",
+              checkpointId: CheckpointId.make("cp-stopped"),
+              appRunOrdinal: 2,
+              providerTurn: stoppedTurn,
+            },
+            providerThreadTurns: [
+              stoppedTurn,
+              { ...stoppedTurn, id: ProviderTurnId.make("next"), ordinal: 3 },
+            ],
+          })
+          .pipe(
+            Effect.map((snapshot) => snapshot.providerThread.nativeConversationHeadRef?.nativeId),
+            Effect.catchTags({ ProviderAdapterRollbackThreadError: () => Effect.succeed(null) }),
+          );
+        assert.strictEqual(rolledBackTo, expectedCursor);
+
+        const expectedHeadAfterInterrupt = expectedCursor === null ? pinnedHead : undefined;
         assert.equal(
           afterInterrupt.nativeConversationHeadRef?.nativeId,
           expectedHeadAfterInterrupt,
