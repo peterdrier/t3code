@@ -3846,6 +3846,7 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
     ["settle", "no"],
     ["archive", "no"],
     ["settle", "a cancelled"],
+    ["archive", "a cancelled"],
   ] as const)(
     "applies an agent's %s of its own thread once the turn completes, with %s queued message",
     ([action, queued]) =>

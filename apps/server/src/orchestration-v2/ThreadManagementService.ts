@@ -1862,7 +1862,12 @@ const make = Effect.gen(function* () {
         )
           return true;
       }
-      const latest = latestRun(records);
+      // The archive guard skips runs cancelled before they started when it looks up the latest one.
+      const latest = latestRun(
+        input.action === "archive"
+          ? { runs: records.runs.filter((candidate) => !cancelledBeforeStart(candidate)) }
+          : records,
+      );
       if (latest === undefined) return true;
       return yield* orchestrator
         .closeThreadIfUnchanged({
