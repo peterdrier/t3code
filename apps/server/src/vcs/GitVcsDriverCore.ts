@@ -2738,11 +2738,11 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
     const sshCommand = command ?? fallback;
     // With `AddKeysToAgent` in ssh_config, gpg-agent prompts to store the key on every poll. Only
     // OpenSSH knows the option, and it keeps the first value it reads, so ours goes first.
-    // Git runs OpenSSH unless the variant names another client. Unusual quoting is left alone.
+    // Wrappers, and paths the shell would still expand, are left alone.
     const backgroundCommand = /^(?:plink|putty|tortoiseplink|simple)$/.test(variant ?? "auto")
       ? sshCommand
       : sshCommand.replace(
-          /^\s*(?:(?:[^\s'"\\=]*\/)?ssh(?:\.exe)?|"(?:[^"\\]*\/)?ssh(?:\.exe)?"|'(?:[^']*\/)?ssh(?:\.exe)?')(?=\s|$)/,
+          /^[ \t\n]*(?:(?:[\w./:+-]*\/)?ssh(?:\.exe)?|(["'])(?:[^"'$`]*[\\/])?ssh(?:\.exe)?\1)(?=[ \t\n]|$)/i,
           "$& -o AddKeysToAgent=no",
         );
     return {
