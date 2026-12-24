@@ -695,7 +695,7 @@ export const AcpRegistryDriver: ProviderDriver<AcpRegistrySettings, AcpRegistryD
     const host = yield* ProviderHost.ProviderHost;
     // An agent may scan its directory on startup; the server's own is often $HOME.
     const probeCwd = path.join(host.paths.providerStatusCacheDir, "acp-registry-status-probe");
-    // Status checks and sign-in resolve the agent before starting it, so a cleaned cache is refilled.
+    // Recreate the directory on each resolution in case the cache was cleared.
     const probeCatalog: typeof catalog = {
       ...catalog,
       resolve: (...args) =>

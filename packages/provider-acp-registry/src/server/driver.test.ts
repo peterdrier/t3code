@@ -722,7 +722,7 @@ it.layer(driverLayer, { excludeTestServices: true })("AcpRegistryDriver", (it) =
           }),
           resolve: (_settings, cwd) =>
             fileSystem.readDirectory(cwd).pipe(
-              Effect.orDie,
+              Effect.orElseSucceed(() => [`missing: ${cwd}`]),
               Effect.tap((files) => Effect.sync(() => filesAtStart.push(files))),
               Effect.andThen(
                 new AcpRegistrySupport.AcpRegistryError({
