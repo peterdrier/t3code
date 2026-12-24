@@ -349,6 +349,22 @@ const make = Effect.gen(function* () {
       Effect.map((rows) => Option.fromNullishOr(rows[0])),
     );
 
+  /** The stored link, expired once its token is gone: only linking again brings either back. */
+  const toCheckedLink = Effect.fn("PeerLinks.toCheckedLink")(function* (row: PeerLinkRow) {
+    const link = yield* toLink(row);
+    const missing = yield* secrets.get(row.secret_name).pipe(
+      Effect.map(Option.isNone),
+      // A token that cannot be read may still be there; a call over the link reports that.
+      Effect.orElseSucceed(() => false),
+    );
+    if (!missing) return link;
+    // A concurrent link renewal rotates the secret_name and removes the previous secret.
+    const latest = yield* readRow(link.environmentId);
+    return Option.isSome(latest) && latest.value.secret_name !== row.secret_name
+      ? yield* toLink(latest.value)
+      : { ...link, expiresAt: link.linkedAt };
+  });
+
   /** Signs in to the peer's `/mcp` with a pairing code: register, decide, exchange. */
   const signIn = Effect.fn("PeerLinks.signIn")(
     function* (origin: string, input: PeerLinkCreateInput, clientName: string) {
@@ -672,7 +688,7 @@ const make = Effect.gen(function* () {
   });
 
   const list: PeerLinks["Service"]["list"] = Effect.gen(function* () {
-    const links = yield* Effect.forEach(yield* readRows, toLink);
+    const links = yield* Effect.forEach(yield* readRows, toCheckedLink);
     const now = yield* DateTime.now;
     if (disabled !== undefined) {
       return links.map((link) => ({
@@ -701,7 +717,7 @@ const make = Effect.gen(function* () {
       Effect.flatMap(
         Option.match({
           onNone: () => Effect.succeedNone,
-          onSome: (row) => Effect.asSome(toLink(row)),
+          onSome: (row) => Effect.asSome(toCheckedLink(row)),
         }),
       ),
     );
