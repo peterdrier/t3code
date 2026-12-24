@@ -16,9 +16,6 @@ import {
   ensureTailscaleServe,
   readTailscaleServeRootHolder,
   readTailscaleStatus,
-  TAILSCALE_OPERATOR_HINT,
-  TAILSCALE_STATUS_HINT,
-  tailscaleServeByHandHint,
 } from "@t3tools/tailscale";
 import * as Config from "effect/Config";
 import * as Console from "effect/Console";
@@ -109,7 +106,7 @@ export class TailscaleUnavailableError extends Schema.TaggedError<TailscaleUnava
   { cause: Schema.Defect() },
 ) {
   override get message(): string {
-    return `Could not talk to Tailscale. ${TAILSCALE_STATUS_HINT}`;
+    return "Could not talk to Tailscale. Is tailscaled running? Try `tailscale status`.";
   }
 }
 
@@ -145,7 +142,7 @@ export class TailscaleServeFailedError extends Schema.TaggedError<TailscaleServe
   { servePort: Schema.Number, cause: Schema.Defect() },
 ) {
   override get message(): string {
-    return `tailscale serve failed for HTTPS port ${String(this.servePort)}. ${tailscaleServeByHandHint(this.servePort)}`;
+    return `tailscale serve failed for HTTPS port ${String(this.servePort)}. Run \`tailscale serve --https=${String(this.servePort)} --bg <local-url>\` by hand to see why.`;
   }
 }
 
@@ -154,7 +151,7 @@ export class TailscaleOperatorRequiredError extends Schema.TaggedError<Tailscale
   { cause: Schema.Defect() },
 ) {
   override get message(): string {
-    return `${TAILSCALE_OPERATOR_HINT}, then run this command again.`;
+    return "Tailscale refused the Serve config because this user is not its operator. Run `sudo tailscale set --operator=$USER` once, then run this command again.";
   }
 }
 

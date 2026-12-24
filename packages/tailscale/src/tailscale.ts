@@ -766,12 +766,17 @@ export const readTailscaleServeRootHolder = Effect.fn("tailscale.readTailscaleSe
 
 const TAILSCALE_SERVE_REPAIR_INTERVAL = Duration.seconds(30);
 
-/** What to do when Serve fails, in the same words for the server log and `t3 pair --tailscale`. */
-export const TAILSCALE_STATUS_HINT = "Is tailscaled running? Try `tailscale status`.";
-export const TAILSCALE_OPERATOR_HINT =
-  "Tailscale refused the Serve config because this user is not its operator. Run `sudo tailscale set --operator=$USER` once";
-export const tailscaleServeByHandHint = (servePort: number) =>
-  `Run \`tailscale serve --https=${servePort} --bg <local-url>\` by hand to see why.`;
+/** Why a `tailscale` command failed and what to do next, without quoting the CLI's own output. */
+const tailscaleFailureReason = (
+  cause: TailscaleCommandError | TailscaleStatusParseError,
+  command: string,
+) => {
+  const diagnostic =
+    cause._tag === "TailscaleCommandExitError" ? cause.stderrDiagnostic : undefined;
+  if (diagnostic === "not-logged-in") return "Tailscale is logged out. Run `tailscale up`.";
+  if (diagnostic === "not-running") return "Tailscale is not running. Check `tailscale status`.";
+  return `${cause.message} Run \`${command}\` by hand to see why.`;
+};
 
 /**
  * Publishes `localHost:localPort` on Tailscale Serve's HTTPS `servePort` for the lifetime of the
@@ -810,16 +815,21 @@ export const manageTailscaleServe = Effect.fn("tailscale.manageTailscaleServe")(
   );
   const configured = yield* Effect.acquireRelease(
     Effect.gen(function* () {
-      const holder = yield* readHolder.pipe(Effect.orElseSucceed(() => "unreadable" as const));
-      if (holder === "other" || holder === "unreadable") {
+      const holder = yield* readHolder.pipe(
+        Effect.catch((cause) =>
+          Effect.logWarning(
+            `Tailscale Serve left off; its current routes could not be read: ${tailscaleFailureReason(cause, "tailscale serve status")}`,
+            { cause, localPort: route.localPort, servePort: route.servePort },
+          ).pipe(Effect.as("unreadable" as const)),
+        ),
+      );
+      if (holder === "other") {
         yield* Effect.logWarning(
-          holder === "other"
-            ? "Tailscale Serve left off; its port already serves another server or app"
-            : `Tailscale Serve left off; its current routes could not be read. ${TAILSCALE_STATUS_HINT}`,
+          "Tailscale Serve left off; its port already serves another server or app",
           { localPort: route.localPort, servePort: route.servePort },
         );
-        return { route, published: false };
       }
+      if (holder === "other" || holder === "unreadable") return { route, published: false };
       return yield* ensureTailscaleServe({
         localPort: route.localPort,
         servePort: route.servePort,
@@ -845,9 +855,13 @@ export const manageTailscaleServe = Effect.fn("tailscale.manageTailscaleServe")(
           const reason =
             cause._tag === "TailscaleServeHttpsDisabledError"
               ? cause.message
-              : diagnostic === "permission-denied" && platform === "linux"
-                ? `${TAILSCALE_OPERATOR_HINT}.`
-                : `${cause.message} ${tailscaleServeByHandHint(route.servePort)}`;
+              : // Only Linux tailscaled has an operator, and reading the routes above needs none.
+                diagnostic === "permission-denied" && platform === "linux"
+                ? "This user is not Tailscale's operator. Run `sudo tailscale set --operator=$USER` once."
+                : tailscaleFailureReason(
+                    cause,
+                    `tailscale serve --bg --https=${route.servePort} http://${route.urlHost}:${route.localPort}`,
+                  );
           return Effect.logWarning(
             permanent
               ? `Tailscale Serve left off; this Tailscale install can only proxy to localhost, not ${route.urlHost}. Bind --host 127.0.0.1 or 0.0.0.0 instead`
