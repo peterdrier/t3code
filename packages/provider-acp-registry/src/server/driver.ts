@@ -695,7 +695,14 @@ export const AcpRegistryDriver: ProviderDriver<AcpRegistrySettings, AcpRegistryD
     const host = yield* ProviderHost.ProviderHost;
     // An agent may scan its directory on startup; the server's own is often $HOME.
     const probeCwd = path.join(host.paths.providerStatusCacheDir, "acp-registry-status-probe");
-    yield* fileSystem.makeDirectory(probeCwd, { recursive: true }).pipe(Effect.ignore);
+    // Status checks and sign-in resolve the agent before starting it, so a cleaned cache is refilled.
+    const probeCatalog: typeof catalog = {
+      ...catalog,
+      resolve: (...args) =>
+        fileSystem
+          .makeDirectory(probeCwd, { recursive: true })
+          .pipe(Effect.ignore, Effect.andThen(catalog.resolve(...args))),
+    };
     const continuationIdentity = defaultProviderContinuationIdentity({
       driverKind: DRIVER_KIND,
       instanceId,
@@ -916,7 +923,7 @@ export const AcpRegistryDriver: ProviderDriver<AcpRegistrySettings, AcpRegistryD
             ),
           ),
       ).pipe(
-        Effect.provideService(AcpRegistrySupport.AcpRegistryCatalog, catalog),
+        Effect.provideService(AcpRegistrySupport.AcpRegistryCatalog, probeCatalog),
         Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
         Effect.provideService(FileSystem.FileSystem, fileSystem),
         Effect.provideService(Path.Path, path),
@@ -1305,7 +1312,7 @@ export const AcpRegistryDriver: ProviderDriver<AcpRegistrySettings, AcpRegistryD
             Effect.asVoid,
           ),
     }).pipe(
-      Effect.provideService(AcpRegistrySupport.AcpRegistryCatalog, catalog),
+      Effect.provideService(AcpRegistrySupport.AcpRegistryCatalog, probeCatalog),
       Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
       Effect.provideService(SecureRandom.SecureRandom, random),
     );
