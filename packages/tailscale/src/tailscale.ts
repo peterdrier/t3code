@@ -468,6 +468,13 @@ export class TailscaleServeHttpsDisabledError extends Schema.TaggedError<Tailsca
   }
 }
 
+/** What to do when Serve fails, in the same words for the server log and `t3 pair --tailscale`. */
+export const TAILSCALE_STATUS_HINT = "Is tailscaled running? Try `tailscale status`.";
+export const TAILSCALE_OPERATOR_HINT =
+  "Tailscale refused the Serve config because this user is not its operator. Run `sudo tailscale set --operator=$USER` once";
+export const tailscaleServeByHandHint = (servePort: number) =>
+  `Run \`tailscale serve --https=${servePort} --bg <local-url>\` by hand to see why.`;
+
 export const ensureTailscaleServe = Effect.fn("tailscale.ensureTailscaleServe")(function* (input: {
   readonly localPort: number;
   readonly servePort?: number;
@@ -808,7 +815,7 @@ export const manageTailscaleServe = Effect.fn("tailscale.manageTailscaleServe")(
         yield* Effect.logWarning(
           holder === "other"
             ? "Tailscale Serve left off; its port already serves another server or app"
-            : "Tailscale Serve left off; its current routes could not be read",
+            : `Tailscale Serve left off; its current routes could not be read. ${TAILSCALE_STATUS_HINT}`,
           { localPort: route.localPort, servePort: route.servePort },
         );
         return { route, published: false };
@@ -831,14 +838,20 @@ export const manageTailscaleServe = Effect.fn("tailscale.manageTailscaleServe")(
           if (holder === "ours") {
             return Effect.succeed({ route, published: true });
           }
+          const diagnostic =
+            cause._tag === "TailscaleCommandExitError" ? cause.stderrDiagnostic : undefined;
           // Only an install that cannot proxy to this host fails the same way every time.
-          const permanent =
-            cause._tag === "TailscaleCommandExitError" &&
-            cause.stderrDiagnostic === "unsupported-target";
+          const permanent = diagnostic === "unsupported-target";
+          const reason =
+            cause._tag === "TailscaleServeHttpsDisabledError"
+              ? cause.message
+              : diagnostic === "permission-denied" && platform === "linux"
+                ? `${TAILSCALE_OPERATOR_HINT}.`
+                : `${cause.message} ${tailscaleServeByHandHint(route.servePort)}`;
           return Effect.logWarning(
             permanent
               ? `Tailscale Serve left off; this Tailscale install can only proxy to localhost, not ${route.urlHost}. Bind --host 127.0.0.1 or 0.0.0.0 instead`
-              : "Failed to configure Tailscale Serve",
+              : `Failed to configure Tailscale Serve: ${reason}`,
             { cause, localPort: route.localPort, servePort: route.servePort },
           ).pipe(Effect.as(permanent ? null : { route, published: false }));
         }),
