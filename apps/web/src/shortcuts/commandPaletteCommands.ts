@@ -10,6 +10,7 @@ import { overlayModeForCommand } from "../components/CommandPalette.logic";
 import { APPEARANCE_OPTIONS, notifyThemeSaveFailure } from "../components/CommandPaletteThemeItems";
 import { toggleThemeEditorForTheme } from "../components/settings/themeEditorStore";
 import { toastManager } from "../components/ui/toast";
+import { getClientSettings, updateClientSettings } from "../hooks/useSettings";
 import { getThemeSnapshot, setAppearanceMode } from "../hooks/useTheme";
 import { isRightPanelOpen, selectActiveRightPanel, useRightPanelStore } from "../rightPanelStore";
 import { type CommandHandler, type CommandScopeOptions, registerCommands } from "./dispatcher";
@@ -94,6 +95,11 @@ export function installCommandPaletteCommands(
           ),
           timeout: 1500,
         });
+      },
+      "sidebar.groupByProject": (event) => {
+        consume(event);
+        if (event.repeat) return;
+        updateClientSettings({ boringSidebarEnabled: !getClientSettings().boringSidebarEnabled });
       },
       "theme.select": (event) => {
         consume(event);

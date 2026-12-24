@@ -2039,6 +2039,7 @@ function OpenCommandPaletteDialog(props: {
       gt`Boring sidebar (group by project)`,
     ],
     icon: <FolderIcon className={ITEM_ICON_CLASS} />,
+    shortcutCommand: "sidebar.groupByProject",
     run: () => updateClientSettings({ boringSidebarEnabled: !boringSidebarEnabled }),
   });
 
