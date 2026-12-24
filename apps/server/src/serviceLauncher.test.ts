@@ -707,9 +707,7 @@ process.exit(0);
       using otherOwner = new NodeSqlite.DatabaseSync(ownerPath);
       otherOwner.exec("BEGIN EXCLUSIVE;");
       const refused = Promise.withResolvers<void>();
-      const retaken = Promise.withResolvers<void>();
       const owned = Promise.withResolvers<void>();
-      let servingWhenFreed: Promise<boolean> | undefined;
       let spawnCount = 0;
       const launcher = new Launcher(
         root,
@@ -717,15 +715,7 @@ process.exit(0);
         {
           stateDirOwnerPollMs: 10,
           writeLog: (line) => {
-            if (line.includes("owns this T3 home")) {
-              if (servingWhenFreed !== undefined) retaken.resolve();
-              refused.resolve();
-            }
-            // A relaunching desktop app takes the home back as soon as this launcher sees it free.
-            if (line.includes("is free again") && servingWhenFreed === undefined) {
-              servingWhenFreed = serviceLauncherIsServing(root);
-              otherOwner.exec("BEGIN EXCLUSIVE;");
-            }
+            if (line.includes("owns this T3 home")) refused.resolve();
           },
           onChildSpawn: (child) => {
             spawnCount += 1;
@@ -740,12 +730,6 @@ process.exit(0);
       yield* Effect.promise(() => refused.promise);
       assert.isFalse(completed);
       // An idle launcher must not make an SSH launch wait for a server it is not starting.
-      assert.isFalse(yield* Effect.promise(() => serviceLauncherIsServing(root)));
-      otherOwner.exec("ROLLBACK;");
-      yield* Effect.promise(() => retaken.promise);
-      // A reconnecting SSH launch must wait from the first free check, before a server starts.
-      assert.isTrue(yield* Effect.promise(async () => servingWhenFreed));
-      assert.strictEqual(spawnCount, 1);
       assert.isFalse(yield* Effect.promise(() => serviceLauncherIsServing(root)));
       otherOwner.close();
       yield* Effect.promise(() => owned.promise);
@@ -807,15 +791,26 @@ process.exit(0);
         using otherOwner = new NodeSqlite.DatabaseSync(ownerPath);
         otherOwner.exec("BEGIN EXCLUSIVE;");
         const refused = Promise.withResolvers<void>();
+        const retaken = Promise.withResolvers<void>();
         const active = Promise.withResolvers<void>();
         let interruptCleanup = true;
+        let servingWhenFreed: Promise<boolean> | undefined;
         const launcher = new Launcher(
           root,
           yield* Effect.promise(() => readServiceState(statePath)),
           {
             stateDirOwnerPollMs: 10,
             writeLog: (line) => {
-              if (line.includes("owns this T3 home")) refused.resolve();
+              if (line.includes("owns this T3 home")) {
+                if (servingWhenFreed !== undefined) retaken.resolve();
+                refused.resolve();
+              }
+              // Another launcher takes the home first and backs it up for the same update.
+              if (line.includes("is free again") && servingWhenFreed === undefined) {
+                servingWhenFreed = serviceLauncherIsServing(root);
+                otherOwner.exec("BEGIN EXCLUSIVE;");
+                NodeFS.renameSync(`${backupDir}.staging`, backupDir);
+              }
             },
             onChildSpawn: (child) => {
               child.on("message", (message) => {
@@ -844,6 +839,13 @@ process.exit(0);
 
         yield* fs.writeFileString(databasePath, "written by the other owner");
         yield* fs.remove(`${databasePath}-wal`);
+        otherOwner.exec("ROLLBACK;");
+        yield* Effect.promise(() => retaken.promise);
+        // An SSH launch must wait from the first free check, or it takes the home for itself.
+        assert.isTrue(yield* Effect.promise(async () => servingWhenFreed));
+        assert.isFalse(yield* Effect.promise(() => serviceLauncherIsServing(root)));
+        assert.isTrue(yield* fs.exists(backupDir));
+        yield* fs.rename(backupDir, `${backupDir}.staging`);
         otherOwner.close();
         yield* Effect.promise(() => active.promise);
         yield* Effect.promise(() => launcher.stop("SIGTERM"));

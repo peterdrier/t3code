@@ -72,6 +72,8 @@ const STATE_DIR_OWNED_EXIT_CODE = 78;
 const STATE_DIR_OWNER_POLL_MS = 1_000;
 // A relaunching desktop app frees the home for a few seconds; leave it that gap.
 const STATE_DIR_FREE_PROBES = 30;
+// Match contracts' DESKTOP_UPDATE_IN_PROGRESS_MARKER_FILE without depending on Effect.
+const DESKTOP_UPDATE_MARKER_FILE = "desktop-update-in-progress";
 
 type TerminalStatus = "committed" | "rolled-back" | "failed";
 type ChildRole = "active" | "trial";
@@ -1488,6 +1490,20 @@ export async function stateDirOwned(baseDir: string): Promise<boolean> {
   return legacyOwnerStartedBeforeRecord(output, recordedAt, platform);
 }
 
+// A desktop app installing an update frees the home, and can need longer than the usual gap.
+async function desktopUpdateInProgress(baseDir: string): Promise<boolean> {
+  try {
+    const marker = JSON.parse(
+      await NodeFSP.readFile(NodePath.join(baseDir, "runtime", DESKTOP_UPDATE_MARKER_FILE), "utf8"),
+    );
+    // oxlint-disable-next-line effecttsgo/global-date -- Standalone launcher has no Effect clock.
+    const now = Date.now();
+    return marker.startedAt <= now && now < marker.expiresAt;
+  } catch {
+    return false;
+  }
+}
+
 const stopMarkerPath = (baseDir: string) =>
   NodePath.join(baseDir, "runtime", SERVICE_STOP_MARKER_FILE);
 const restartPendingPath = (baseDir: string) =>
@@ -2193,16 +2209,20 @@ export class Launcher {
         await this.#repointServiceUnit(next.activeVersion);
       }
     }
-    this.#releaseServing();
-    this.#log(
-      "[service-launcher] Another T3 Code server owns this T3 home. This service starts again once it stops.\n",
-    );
-    this.#stateDirFreeProbes = 0;
+    this.#yieldStateDir();
     // The timer also keeps Node alive: signal listeners alone do not.
     this.#timer = setTimeout(
       () => this.#enqueue(() => this.#reclaimStateDir()),
       this.#stateDirOwnerPollMs,
     );
+  }
+
+  #yieldStateDir(): void {
+    this.#releaseServing();
+    this.#log(
+      "[service-launcher] Another T3 Code server owns this T3 home. This service starts again once it stops.\n",
+    );
+    this.#stateDirFreeProbes = 0;
   }
 
   async #reclaimStateDir(): Promise<void> {
@@ -2211,14 +2231,14 @@ export class Launcher {
       return;
     }
     if (this.#timer === undefined || this.#child !== null) return;
-    const owned = await stateDirOwned(this.#baseDir);
+    const owned =
+      (await stateDirOwned(this.#baseDir)) || (await desktopUpdateInProgress(this.#baseDir));
     // A stop during the probe clears the timer.
     if (this.#timer === undefined) return;
-    if (owned && this.#stateDirFreeProbes > 0) {
-      await this.#idleWhileStateDirOwned();
-      return;
-    }
-    if (!owned) {
+    if (owned) {
+      // Leave any update backup alone: the new owner may be a launcher that just took it.
+      if (this.#stateDirFreeProbes > 0) this.#yieldStateDir();
+    } else {
       // Claim before the gap: an SSH launch that finds this lock free takes the home for itself.
       await this.#claimServing();
       if (this.#stateDirFreeProbes === 0) {
