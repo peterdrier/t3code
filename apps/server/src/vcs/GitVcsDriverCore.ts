@@ -2735,8 +2735,20 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
     const fallback = /^[\w./:+-]+$/.test(executable)
       ? executable
       : `'${executable.replaceAll("'", "'\\''")}'`;
+    const sshCommand = command ?? fallback;
+    // With `AddKeysToAgent` in ssh_config, gpg-agent prompts to store the key on every poll. Only
+    // OpenSSH knows the option, and it keeps the first value it reads, so ours goes first.
+    const program = /^(?:'[^']*'|"[^"]*"|\\.|[^\s'"\\=])+(?=\s|$)/.exec(sshCommand)?.[0] ?? "";
+    const isOpenSsh =
+      /^(?:auto|ssh)$/.test(variant ?? "auto") &&
+      /(?:^|[\\/])["']?ssh(?:\.exe)?["']?$/i.test(program);
     return {
-      ...override("GIT_SSH_COMMAND", command ?? fallback),
+      ...override(
+        "GIT_SSH_COMMAND",
+        isOpenSsh
+          ? `${program} -o AddKeysToAgent=no${sshCommand.slice(program.length)}`
+          : sshCommand,
+      ),
       ...override("GIT_SSH_VARIANT", variant ?? "auto"),
     };
   });

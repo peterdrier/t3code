@@ -2677,7 +2677,18 @@ it.effect.each([
   {
     name: "built-in SSH defaults",
     trustedConfig: [],
-    expected: ["ssh", "auto"],
+    expected: ["ssh -o AddKeysToAgent=no", "auto"],
+  },
+  {
+    name: "a configured OpenSSH path and arguments",
+    trustedConfig: [
+      "global",
+      'core.sshcommand\n"C:/Program Files/Git/usr/bin/ssh.exe" -o AddKeysToAgent=yes',
+    ],
+    expected: [
+      '"C:/Program Files/Git/usr/bin/ssh.exe" -o AddKeysToAgent=no -o AddKeysToAgent=yes',
+      "auto",
+    ],
   },
   {
     name: "a selected valueless SSH setting",
