@@ -18,6 +18,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
+import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 
@@ -702,6 +703,43 @@ it.layer(driverLayer, { excludeTestServices: true })("AcpRegistryDriver", (it) =
     }),
   );
 
+  it.effect("runs status checks and sign-in in an empty directory, not the server's", () =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const cwds = yield* Queue.unbounded<string>();
+      const instance = yield* AcpRegistryDriver.create({
+        instanceId: identity.instanceId,
+        displayName: identity.displayName,
+        enabled: true,
+        environment: [],
+        config: decodeSettings({ source: "local", commandPath: "/local/agent" }),
+      }).pipe(
+        Effect.provideService(AcpRegistrySupport.AcpRegistryCatalog, {
+          ...catalogWithInspection({
+            status: "ready",
+            agentId: "local-agent",
+            version: null,
+            distribution: "local",
+          }),
+          resolve: (_settings, cwd) =>
+            Queue.offer(cwds, cwd).pipe(
+              Effect.andThen(
+                new AcpRegistrySupport.AcpRegistryError({
+                  reason: "runner_unavailable",
+                  detail: "Stopped before starting the agent.",
+                }),
+              ),
+            ),
+        }),
+      );
+      // Creation and refresh each read the sign-in methods once, so one of three is a status check.
+      yield* instance.snapshot.refresh;
+      for (const cwd of yield* Queue.takeN(cwds, 3)) {
+        expect(yield* fileSystem.readDirectory(cwd)).toEqual([]);
+      }
+    }),
+  );
+
   it.effect("drops cached and session-reported models when its caches are invalidated", () =>
     Effect.gen(function* () {
       const fileSystem = yield* FileSystem.FileSystem;
@@ -868,7 +906,7 @@ it.layer(driverLayer, { excludeTestServices: true })("AcpRegistryDriver", (it) =
         agentPath,
         fakeAgentSource.replace("agentCapabilities: {}", "agentCapabilities: { providers: {} }"),
       );
-      // The probe session, opened in the server's directory, reports the first model as current.
+      // The probe session, opened in an empty directory, reports the first model as current.
       yield* fileSystem.writeFileString(
         modelsPath,
         JSON.stringify(["probe-default", "project-model"]),
