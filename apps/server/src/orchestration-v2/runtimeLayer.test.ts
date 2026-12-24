@@ -3842,21 +3842,26 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
       }),
   );
 
-  it.effect.each(["settle", "archive"] as const)(
-    "applies an agent's %s of its own thread once the turn completes",
-    (action) =>
+  it.effect.each([
+    ["settle", "no"],
+    ["archive", "no"],
+    ["settle", "a cancelled"],
+  ] as const)(
+    "applies an agent's %s of its own thread once the turn completes, with %s queued message",
+    ([action, queued]) =>
       Effect.gen(function* () {
+        const key = `runtime-layer-${action}-after-run-${queued.replaceAll(" ", "-")}`;
         const orchestrator = yield* Orchestrator.OrchestratorV2;
         const eventSink = yield* EventSink.EventSinkV2;
         const threadManagement = yield* ThreadManagementService.ThreadManagementService;
-        const projectId = ProjectId.make(`runtime-layer-${action}-after-run-project`);
-        const threadId = ThreadId.make(`runtime-layer-${action}-after-run-thread`);
+        const projectId = ProjectId.make(`${key}-project`);
+        const threadId = ThreadId.make(`${key}-thread`);
 
         yield* orchestrator.dispatch({
           type: "thread.create",
           createdBy: "user",
           creationSource: "web",
-          commandId: CommandId.make(`runtime-layer-${action}-after-run-create`),
+          commandId: CommandId.make(`${key}-create`),
           threadId,
           projectId,
           title: "Organize after run",
@@ -3866,12 +3871,12 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
           branch: null,
           worktreePath: "/tmp/runtime-layer-after-run",
         });
-        const sideChatId = ThreadId.make(`runtime-layer-${action}-after-run-side-chat`);
+        const sideChatId = ThreadId.make(`${key}-side-chat`);
         yield* orchestrator.dispatch({
           type: "thread.fork",
           createdBy: "user",
           creationSource: "web",
-          commandId: CommandId.make(`runtime-layer-${action}-after-run-side-chat`),
+          commandId: CommandId.make(`${key}-side-chat`),
           sourceThreadId: threadId,
           targetThreadId: sideChatId,
           sourcePoint: { type: "latest_stable" },
@@ -3881,9 +3886,9 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
           type: "message.dispatch",
           createdBy: "user",
           creationSource: "web",
-          commandId: CommandId.make(`runtime-layer-${action}-after-run-message`),
+          commandId: CommandId.make(`${key}-message`),
           threadId,
-          messageId: MessageId.make(`runtime-layer-${action}-after-run-message`),
+          messageId: MessageId.make(`${key}-message`),
           text: `Fix it and then ${action} this thread.`,
           attachments: [],
           modelSelection,
@@ -3891,6 +3896,28 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
         });
         const run = (yield* orchestrator.getThreadProjection(threadId)).runs[0];
         if (run === undefined) return yield* Effect.die(new Error("Run missing."));
+        if (queued === "a cancelled") {
+          yield* orchestrator.dispatch({
+            type: "message.dispatch",
+            createdBy: "user",
+            creationSource: "web",
+            commandId: CommandId.make(`${key}-queued`),
+            threadId,
+            messageId: MessageId.make(`${key}-queued`),
+            text: "Never mind this one.",
+            attachments: [],
+            modelSelection,
+            dispatchMode: { type: "queue_after_active" },
+          });
+          const queuedRun = (yield* orchestrator.getThreadProjection(threadId)).runs[1]!;
+          assert.equal(queuedRun.status, "queued");
+          yield* orchestrator.dispatch({
+            type: "queued-run.cancel",
+            commandId: CommandId.make(`${key}-queued-cancel`),
+            threadId,
+            runId: queuedRun.id,
+          });
+        }
 
         const applied = yield* orchestrator
           .streamStoredEventsFrom({
@@ -3902,7 +3929,7 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
         const result = yield* threadManagement.closeThread({
           action,
           threadId,
-          commandId: CommandId.make(`runtime-layer-${action}-after-run-request`),
+          commandId: CommandId.make(`${key}-request`),
           byOwnAgent: true,
         });
         assert.deepEqual(
@@ -3914,10 +3941,10 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
         assert.isNull(during.archivedAt);
         const now = yield* DateTime.now;
         yield* eventSink.write({
-          commandId: CommandId.make(`runtime-layer-${action}-after-run-completed`),
+          commandId: CommandId.make(`${key}-completed`),
           events: [
             {
-              id: EventId.make(`runtime-layer-${action}-after-run-completed`),
+              id: EventId.make(`${key}-completed`),
               type: "run.updated",
               threadId,
               runId: run.id,

@@ -1822,7 +1822,8 @@ const make = Effect.gen(function* () {
             );
       const following = later.filter(
         (candidate) =>
-          candidate.status !== "cancelled" || !steeredMessageIds.has(candidate.userMessageId),
+          !cancelledBeforeStart(candidate) &&
+          (candidate.status !== "cancelled" || !steeredMessageIds.has(candidate.userMessageId)),
       );
       if (following.length > 0) {
         const { messages } = yield* getProjectThreadRecords(input, ["messages"], {
