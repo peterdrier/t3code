@@ -8349,6 +8349,7 @@ describe("ClaudeAdapter rollback", () => {
         const subagentUuid = "00000000-0000-4000-8000-000000000644";
         yield* h.startTurn("Background task completed.");
         yield* h.claude.emitAll([
+          F.status("requesting", { userMessageUuids: [h.claude.promptUuid(0)] }),
           F.assistantError(undefined, { uuid: subagentUuid, parentToolUseId: "toolu_subagent" }),
           F.result({ result: "Done." }),
         ]);
