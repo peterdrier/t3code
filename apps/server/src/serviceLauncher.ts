@@ -69,7 +69,9 @@ const LOCK_RETRY_MS = 500;
 const LOCK_ATTEMPTS = 240;
 // Match contracts' SERVER_EXIT_CODE_STATE_DIR_OWNED without depending on Effect.
 const STATE_DIR_OWNED_EXIT_CODE = 78;
-const STATE_DIR_OWNER_POLL_MS = 30_000;
+const STATE_DIR_OWNER_POLL_MS = 1_000;
+// A relaunching desktop app frees the home for a few seconds; leave it that gap.
+const STATE_DIR_FREE_PROBES = 30;
 
 type TerminalStatus = "committed" | "rolled-back" | "failed";
 type ChildRole = "active" | "trial";
@@ -2196,8 +2198,8 @@ export class Launcher {
       "[service-launcher] Another T3 Code server owns this T3 home. This service starts again once it stops.\n",
     );
     this.#stateDirFreeProbes = 0;
-    // The interval also keeps Node alive: signal listeners alone do not.
-    this.#timer = setInterval(
+    // The timer also keeps Node alive: signal listeners alone do not.
+    this.#timer = setTimeout(
       () => this.#enqueue(() => this.#reclaimStateDir()),
       this.#stateDirOwnerPollMs,
     );
@@ -2212,12 +2214,26 @@ export class Launcher {
     const owned = await stateDirOwned(this.#baseDir);
     // A stop during the probe clears the timer.
     if (this.#timer === undefined) return;
-    // A relaunching desktop app frees the home for a few seconds; leave it that gap.
-    this.#stateDirFreeProbes = owned ? 0 : this.#stateDirFreeProbes + 1;
-    if (this.#stateDirFreeProbes < 2) return;
+    if (owned && this.#stateDirFreeProbes > 0) {
+      await this.#idleWhileStateDirOwned();
+      return;
+    }
+    if (!owned) {
+      // Claim before the gap: an SSH launch that finds this lock free takes the home for itself.
+      await this.#claimServing();
+      if (this.#stateDirFreeProbes === 0) {
+        this.#log(
+          "[service-launcher] The T3 home is free again. Starting the server once it stays free.\n",
+        );
+      }
+      this.#stateDirFreeProbes += 1;
+    }
+    if (this.#stateDirFreeProbes < STATE_DIR_FREE_PROBES) {
+      // Not an interval: probes queued behind a slow one would run at once and use up the gap.
+      this.#timer?.refresh();
+      return;
+    }
     this.#clearTimer();
-    await this.#claimServing();
-    this.#log("[service-launcher] The T3 home is free again. Starting the server.\n");
     const update = this.#state.update;
     if (update?.status === "pending") await this.#startTrial(update);
     else await this.#startChild(this.#state.activeVersion, "active", update);

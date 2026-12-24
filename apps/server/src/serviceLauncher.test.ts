@@ -707,7 +707,9 @@ process.exit(0);
       using otherOwner = new NodeSqlite.DatabaseSync(ownerPath);
       otherOwner.exec("BEGIN EXCLUSIVE;");
       const refused = Promise.withResolvers<void>();
+      const retaken = Promise.withResolvers<void>();
       const owned = Promise.withResolvers<void>();
+      let servingWhenFreed: Promise<boolean> | undefined;
       let spawnCount = 0;
       const launcher = new Launcher(
         root,
@@ -715,7 +717,15 @@ process.exit(0);
         {
           stateDirOwnerPollMs: 10,
           writeLog: (line) => {
-            if (line.includes("owns this T3 home")) refused.resolve();
+            if (line.includes("owns this T3 home")) {
+              if (servingWhenFreed !== undefined) retaken.resolve();
+              refused.resolve();
+            }
+            // A relaunching desktop app takes the home back as soon as this launcher sees it free.
+            if (line.includes("is free again") && servingWhenFreed === undefined) {
+              servingWhenFreed = serviceLauncherIsServing(root);
+              otherOwner.exec("BEGIN EXCLUSIVE;");
+            }
           },
           onChildSpawn: (child) => {
             spawnCount += 1;
@@ -730,6 +740,12 @@ process.exit(0);
       yield* Effect.promise(() => refused.promise);
       assert.isFalse(completed);
       // An idle launcher must not make an SSH launch wait for a server it is not starting.
+      assert.isFalse(yield* Effect.promise(() => serviceLauncherIsServing(root)));
+      otherOwner.exec("ROLLBACK;");
+      yield* Effect.promise(() => retaken.promise);
+      // A reconnecting SSH launch must wait from the first free check, before a server starts.
+      assert.isTrue(yield* Effect.promise(async () => servingWhenFreed));
+      assert.strictEqual(spawnCount, 1);
       assert.isFalse(yield* Effect.promise(() => serviceLauncherIsServing(root)));
       otherOwner.close();
       yield* Effect.promise(() => owned.promise);
