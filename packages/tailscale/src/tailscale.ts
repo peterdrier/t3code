@@ -468,13 +468,6 @@ export class TailscaleServeHttpsDisabledError extends Schema.TaggedError<Tailsca
   }
 }
 
-/** What to do when Serve fails, in the same words for the server log and `t3 pair --tailscale`. */
-export const TAILSCALE_STATUS_HINT = "Is tailscaled running? Try `tailscale status`.";
-export const TAILSCALE_OPERATOR_HINT =
-  "Tailscale refused the Serve config because this user is not its operator. Run `sudo tailscale set --operator=$USER` once";
-export const tailscaleServeByHandHint = (servePort: number) =>
-  `Run \`tailscale serve --https=${servePort} --bg <local-url>\` by hand to see why.`;
-
 export const ensureTailscaleServe = Effect.fn("tailscale.ensureTailscaleServe")(function* (input: {
   readonly localPort: number;
   readonly servePort?: number;
@@ -772,6 +765,13 @@ export const readTailscaleServeRootHolder = Effect.fn("tailscale.readTailscaleSe
 );
 
 const TAILSCALE_SERVE_REPAIR_INTERVAL = Duration.seconds(30);
+
+/** What to do when Serve fails, in the same words for the server log and `t3 pair --tailscale`. */
+export const TAILSCALE_STATUS_HINT = "Is tailscaled running? Try `tailscale status`.";
+export const TAILSCALE_OPERATOR_HINT =
+  "Tailscale refused the Serve config because this user is not its operator. Run `sudo tailscale set --operator=$USER` once";
+export const tailscaleServeByHandHint = (servePort: number) =>
+  `Run \`tailscale serve --https=${servePort} --bg <local-url>\` by hand to see why.`;
 
 /**
  * Publishes `localHost:localPort` on Tailscale Serve's HTTPS `servePort` for the lifetime of the
