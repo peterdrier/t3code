@@ -1,5 +1,5 @@
 import { useGT } from "gt-react";
-import { SearchIcon, SquarePenIcon, XIcon } from "lucide-react";
+import { FolderIcon, SearchIcon, SquarePenIcon, XIcon } from "lucide-react";
 import {
   type ComponentProps,
   type KeyboardEvent as ReactKeyboardEvent,
@@ -9,6 +9,7 @@ import {
 } from "react";
 import { useStore } from "zustand";
 
+import { updateClientSettings, useClientSettings } from "~/hooks/useSettings";
 import { cn } from "~/lib/utils";
 import { Button } from "../ui/button";
 import { SidebarInput, SidebarMenuButton } from "../ui/sidebar";
@@ -58,6 +59,7 @@ export function SidebarThreadHeader({
   onClearSearch,
 }: SidebarThreadHeaderProps) {
   const gt = useGT();
+  const boringSidebarEnabled = useClientSettings((settings) => settings.boringSidebarEnabled);
   const newThreadLabel = newThreadShortcutLabel
     ? gt`New thread (${{ shortcut: newThreadShortcutLabel }})`
     : gt`New thread`;
@@ -114,6 +116,12 @@ export function SidebarThreadHeader({
           onClick={onNewThread}
         >
           <SquarePenIcon />
+        </SidebarHeaderIconButton>
+        <SidebarHeaderIconButton
+          label={boringSidebarEnabled ? gt`Turn off boring sidebar` : gt`Turn on boring sidebar`}
+          onClick={() => updateClientSettings({ boringSidebarEnabled: !boringSidebarEnabled })}
+        >
+          <FolderIcon className={boringSidebarEnabled ? "fill-current" : undefined} />
         </SidebarHeaderIconButton>
       </div>
     </div>
