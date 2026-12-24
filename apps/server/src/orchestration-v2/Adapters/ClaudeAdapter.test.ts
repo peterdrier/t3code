@@ -5193,7 +5193,9 @@ describe("ClaudeAdapter MCP apps, startup status & elicitations", () => {
           callMcpTool: (call) =>
             Effect.sync(() => {
               mcpRequests.push(call);
-              return { content: [{ type: "text", text: "refreshed" }] };
+              return {
+                content: [{ type: "image", data: "AAAA", mimeType: "image/png", _meta: {} }],
+              };
             }),
           ...overrides,
         },
@@ -5445,10 +5447,22 @@ describe("ClaudeAdapter MCP apps, startup status & elicitations", () => {
         tool: "refresh_weather",
         arguments: {},
       });
-      assert.deepEqual(result, { content: [{ type: "text", text: "refreshed" }] });
+      assert.deepEqual(result, {
+        content: [{ type: "image", data: "AAAA", mimeType: "image/png", _meta: {} }],
+      });
       assert.deepEqual(mcpRequests.at(-1), {
         tool: "mcp__probe_server__refresh_weather",
         arguments: {},
+      });
+
+      // regression: #32002 the app never received the image its tool returned
+      const text = { type: "text", text: "Radar" };
+      const source = { type: "base64", media_type: "image/png", data: "iVBORw0KGgo=" };
+      const withImage = yield* Effect.scoped(
+        runMcpAppTurn(undefined, undefined, [{ type: "image", source }, text]),
+      );
+      assert.deepEqual((withImage.item.output as { readonly result?: unknown }).result, {
+        content: [{ type: "image", data: source.data, mimeType: "image/png" }, text],
       });
     }).pipe(Effect.provide(layerAdapterTest)),
   );
