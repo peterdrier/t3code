@@ -1494,12 +1494,18 @@ export async function stateDirOwned(baseDir: string): Promise<boolean> {
 // A desktop app installing an update frees the home, and can need longer than the usual gap.
 async function desktopUpdateInProgress(baseDir: string): Promise<boolean> {
   try {
-    const { startedAt } = JSON.parse(
+    const { startedAt, expiresAt } = JSON.parse(
       await NodeFSP.readFile(NodePath.join(baseDir, "runtime", DESKTOP_UPDATE_MARKER_FILE), "utf8"),
     );
     // oxlint-disable-next-line effecttsgo/global-date -- Standalone launcher has no Effect clock.
-    const age = Date.now() - startedAt;
-    return age >= 0 && age < DESKTOP_UPDATE_TTL_MS;
+    const now = Date.now();
+    // The rule an SSH launch applies: a longer wait here would outlast its deadline for this service.
+    return (
+      Number.isFinite(startedAt) &&
+      Number.isFinite(expiresAt) &&
+      startedAt <= now &&
+      now < Math.min(expiresAt, startedAt + DESKTOP_UPDATE_TTL_MS)
+    );
   } catch {
     return false;
   }
