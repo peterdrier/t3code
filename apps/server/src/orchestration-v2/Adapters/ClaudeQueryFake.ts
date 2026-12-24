@@ -355,6 +355,7 @@ export const ClaudeSdkFrames = {
       readonly permissionMode?: PermissionMode;
       readonly compactResult?: "success" | "failed";
       readonly compactError?: string;
+      readonly userMessageUuids?: ReadonlyArray<string>;
       readonly uuid?: string;
       readonly sessionId?: string;
     } = {},
@@ -366,6 +367,7 @@ export const ClaudeSdkFrames = {
       permissionMode: o.permissionMode,
       compact_result: o.compactResult,
       compact_error: o.compactError,
+      user_message_uuids: o.userMessageUuids,
       uuid: o.uuid ?? nextFrameUuid(),
       session_id: o.sessionId ?? DEFAULT_SESSION_ID,
     }),

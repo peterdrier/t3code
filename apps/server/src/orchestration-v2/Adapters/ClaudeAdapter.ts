@@ -6258,9 +6258,9 @@ interface ActiveClaudeTurnContext {
   // MCP app notes this turn's prompt carries, recorded as delivered only if the turn completes.
   appContextOffered?: ReadonlyMap<string, string> | undefined;
   promptStarted: boolean;
-  // The prompt, once Claude requests a reply to it in a turn of its own: only then is it known to be
-  // in the transcript. A stop during a prompt hook or /compact comes before that. Null for good
-  // after a compaction, since Claude cannot resume at an earlier prompt.
+  // The prompt, once Claude requests a reply to it alone: only then is it known to be in the
+  // transcript, and a stop during a prompt hook or /compact comes before that. Null for good when
+  // another turn may have taken the prompt in, and after a compaction.
   resumablePromptUuid: string | null | undefined;
   nativeWakeStarted: boolean;
   gatedFramesBeforeEcho: number;
@@ -6302,9 +6302,14 @@ interface ActiveClaudeTurnContext {
 
 // A turn stopped before any reply ends at its own prompt. With steers there is no telling: Claude
 // can store the prompt under the uuid of a steer sent after it.
-const claudeTurnTranscriptCursor = (context: ActiveClaudeTurnContext): string | null =>
+const claudeTurnTranscriptCursor = (
+  context: ActiveClaudeTurnContext,
+  status: OrchestrationV2ProviderTurn["status"],
+): string | null =>
   context.nativeMessageCursor ??
-  (context.steerUuids.size === 0 ? (context.resumablePromptUuid ?? null) : null);
+  (status === "interrupted" && context.steerUuids.size === 0
+    ? (context.resumablePromptUuid ?? null)
+    : null);
 
 interface ActiveClaudeProviderRetry {
   readonly retry: OrchestrationV2ProviderRetry;
@@ -9017,7 +9022,8 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
           runAttemptId: input.context.input.attemptId,
           nativeTurnRef: {
             driver: CLAUDE_PROVIDER,
-            nativeId: claudeTurnTranscriptCursor(input.context) ?? input.context.nativeTurnId,
+            nativeId:
+              claudeTurnTranscriptCursor(input.context, input.status) ?? input.context.nativeTurnId,
             strength: "weak",
           },
           ordinal: input.context.providerTurnOrdinal,
@@ -12144,7 +12150,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
                 // A stopped turn that wrote to the transcript moved past the pinned head.
                 const clearConversationHead =
                   (input.status === "completed" ||
-                    claudeTurnTranscriptCursor(input.context) !== null) &&
+                    claudeTurnTranscriptCursor(input.context, input.status) !== null) &&
                   input.context.input.providerThread.nativeConversationHeadRef !== null;
                 const goal = goalsByNativeThread.get(nativeThreadId);
                 const goalChecked = goalCheckedTurns.delete(input.context.providerTurnId);
@@ -13434,12 +13440,11 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
                 message.status === "requesting") ||
               (lifecycle?.state === "started" && lifecycle.uuid === context.promptUuid)
             ) {
+              const requestedPrompts = claudeEchoedPromptUuids(message);
               if (
-                message.type === "system" &&
-                context.promptStarted &&
-                // Frames before the echo belong to another turn, which can take the prompt in.
-                context.gatedFramesBeforeEcho === 0 &&
-                context.resumablePromptUuid === undefined
+                context.resumablePromptUuid === undefined &&
+                requestedPrompts.length === 1 &&
+                requestedPrompts[0] === context.promptUuid
               ) {
                 context.resumablePromptUuid = context.promptUuid;
               }
@@ -15364,6 +15369,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
             return;
           }
           context.gatedFramesBeforeEcho += 1;
+          context.resumablePromptUuid ??= null;
           if (
             message.type === "result" &&
             isClaudeResultForOtherTurn({

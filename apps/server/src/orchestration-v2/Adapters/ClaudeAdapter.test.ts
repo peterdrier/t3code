@@ -8060,12 +8060,9 @@ describe("ClaudeAdapter rollback", () => {
             F.streamDelta({ type: "message_start", message: { id: "other-turn" } }),
           );
         }
-        // A request from before the prompt started is not for it.
-        if (stopped === "before its request") yield* h.claude.emitAndWait(F.status("requesting"));
         yield* h.claude.emitAndWait(F.commandLifecycle(promptUuid, "started"));
-        if (stopped !== "before its request") {
-          yield* h.claude.emitAndWait(F.status("requesting"));
-        }
+        const requested = stopped === "before its request" ? "another-prompt" : promptUuid;
+        yield* h.claude.emitAndWait(F.status("requesting", { userMessageUuids: [requested] }));
         if (stopped === "after a reply") {
           yield* h.claude.emitAndWait(F.assistantText("Running sleep.", { uuid: replyUuid }));
         }
