@@ -441,6 +441,18 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
             accounts={props.instanceEntries}
             logoClassName={props.activeProviderIconClassName}
             indicatorBackground={props.instanceIndicatorBackground ?? "var(--contrast-input)"}
+            effort={
+              <>
+                {props.triggerSuffix}
+                {selectedModel?.isUnavailable &&
+                !selectedEntries &&
+                props.triggerLabel === undefined ? (
+                  <Badge variant="outline" size="sm">
+                    <T context="badge on a model that cannot be selected">Unavailable</T>
+                  </Badge>
+                ) : null}
+              </>
+            }
           >
             {props.isComposerOwned ? (
               <span {...triggerTextProps}>{triggerText}</span>
@@ -453,12 +465,6 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
               </SharedTooltipTrigger>
             )}
           </ModelLabel>
-          {props.triggerSuffix}
-          {selectedModel?.isUnavailable && !selectedEntries && props.triggerLabel === undefined ? (
-            <Badge variant="outline" size="sm">
-              <T context="badge on a model that cannot be selected">Unavailable</T>
-            </Badge>
-          ) : null}
         </span>
       </PopoverTrigger>
       <PopoverPopup
