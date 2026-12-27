@@ -12,6 +12,7 @@ import { useId, useState } from "react";
 export { providerInstanceNameLabel } from "@t3tools/client-runtime/state/thread-provider-instance";
 import { resolveOfficialAcpRegistryIconUrl } from "@t3tools/contracts/acpRegistry";
 import { useAppearancePreferences } from "../features/settings/appearance/AppearancePreferencesProvider";
+import { SymbolView } from "./ui/AppSymbol";
 import { AppText as Text } from "./ui/AppText";
 import {
   elevenLabsIcon,
@@ -152,6 +153,11 @@ export function ProviderIcon(props: ProviderIconProps) {
         ))}
       </Svg>
     );
+  }
+
+  // A removed account is only known by its own ID, which has no logo.
+  if (props.provider && props.provider !== "codex") {
+    return <SymbolView name="robot" size={size} tintColorClassName="accent-icon-muted" />;
   }
 
   return (

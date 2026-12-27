@@ -1,6 +1,7 @@
 import type { ModelSelection } from "@t3tools/contracts/modelSelection";
-import type { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
+import type { ServerProvider } from "@t3tools/contracts/server";
 import { useGT, useMessages } from "gt-react-native";
+import { resolveModelLabel } from "@t3tools/client-runtime/model-label";
 import {
   buildTraitsTriggerDisplay,
   getPromptControlledTraits,
@@ -14,7 +15,7 @@ import { ProviderIcon, ProviderInstanceIcon, providerInstanceNameLabel } from ".
 export function ComposerModelControl(props: {
   readonly modelOption: ModelOption | null;
   readonly selection: ModelSelection | null;
-  readonly provider: ProviderDriverKind | undefined;
+  readonly provider: ServerProvider | null;
   readonly reportedSelection?: ModelSelection | null | undefined;
   readonly prompt: string;
   readonly surfaceColor: string;
@@ -43,7 +44,11 @@ export function ComposerModelControl(props: {
       ).label
     : "";
   const badge = props.modelOption?.providerBadge;
-  const label = props.modelOption?.label ?? props.selection?.model ?? gt`Choose model`;
+  // A hidden model has no option.
+  const label =
+    props.modelOption?.label ??
+    resolveModelLabel(props.provider, props.selection?.model).name ??
+    gt`Choose model`;
   const providerNameLabel = badge
     ? providerInstanceNameLabel({
         provider: props.modelOption?.providerDriver,
@@ -80,8 +85,8 @@ export function ComposerModelControl(props: {
           />
         ) : (
           <ProviderIcon
-            iconUrl={props.modelOption?.providerIconUrl}
-            provider={props.modelOption?.providerDriver}
+            iconUrl={props.modelOption?.providerIconUrl ?? props.provider?.iconUrl}
+            provider={props.modelOption?.providerDriver ?? props.provider?.driver}
             size={size}
           />
         )

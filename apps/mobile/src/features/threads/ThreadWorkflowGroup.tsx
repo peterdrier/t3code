@@ -300,7 +300,7 @@ function WorkflowMemberRow(props: {
         presentation.statusLabel,
         cached,
         account.displayName,
-        name,
+        name ?? gt`Not reported`,
         effort,
         speed,
         error,

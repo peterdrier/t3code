@@ -36,7 +36,6 @@ import {
 import {
   DEFAULT_VARIANT_CHOICE_ID,
   getModelSelectionStringOptionValue,
-  getProviderOptionCurrentLabel,
   getProviderOptionStatedValue,
   withLegacyUltracodeEffort,
 } from "@t3tools/shared/model";
@@ -372,16 +371,12 @@ export function formatModelSelectionEffort(
     }),
   ];
   for (const descriptor of reasoningDescriptors) {
+    const labelOf = (id: unknown) => descriptor.options.find((option) => option.id === id)?.label;
     const value = getProviderOptionStatedValue(descriptor.id, current, reportedSelection);
-    if (value === undefined && descriptor.id !== "variant") continue;
     if (typeof value === "boolean") continue;
-    // Bypass picker normalization so an obsolete choice cannot become a catalog default.
-    const label =
-      getProviderOptionCurrentLabel(
-        { ...descriptor, currentValue: value },
-        current,
-        reportedSelection,
-      ) ?? value;
+    // Without a stated variant none is sent, which is the catalog's Default choice.
+    const isDefault = !value || value === "default";
+    const label = labelOf(value) ?? (isDefault ? labelOf(DEFAULT_VARIANT_CHOICE_ID) : value);
     if (label) return label;
   }
   return null;

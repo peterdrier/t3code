@@ -74,7 +74,12 @@ export function SubagentTooltipContent(props: {
         cwd={resolveSubagentCwd(props)}
         driver={props.driver}
         reportedModel={props.model}
-        selection={{ ...selection, instanceId: props.providerInstanceId }}
+        // A child moved to another account picked its model there, not here.
+        selection={
+          selection?.instanceId === props.providerInstanceId
+            ? selection
+            : { instanceId: props.providerInstanceId }
+        }
       />
       <div className="flex min-w-0 items-center justify-between gap-4">
         <span
