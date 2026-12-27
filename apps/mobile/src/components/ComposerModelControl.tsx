@@ -1,21 +1,21 @@
+import { useAtomValue } from "@effect/atom-react";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { ModelSelection } from "@t3tools/contracts/modelSelection";
-import type { ServerProvider } from "@t3tools/contracts/server";
 import { useGT, useMessages } from "gt-react-native";
-import { resolveModelLabel } from "@t3tools/client-runtime/model-label";
 import {
   buildTraitsTriggerDisplay,
   getPromptControlledTraits,
 } from "@t3tools/client-runtime/model-traits";
-import type { ModelOption } from "../lib/modelOptions";
 import { resolveProviderOptionDescriptors } from "../lib/providerOptions";
+import { serverEnvironment } from "../state/server";
 import { AppText as Text } from "./ui/AppText";
 import { ComposerInlineControl } from "./ComposerToolbar";
-import { ProviderIcon, ProviderInstanceIcon, providerInstanceNameLabel } from "./ProviderIcon";
+import { ProviderInstanceIcon, providerInstanceNameLabel } from "./ProviderIcon";
 
 export function ComposerModelControl(props: {
-  readonly modelOption: ModelOption | null;
-  readonly selection: ModelSelection | null;
-  readonly provider: ServerProvider | null;
+  readonly environmentId: EnvironmentId;
+  readonly cwd: string | null;
+  readonly selection: ModelSelection;
   readonly reportedSelection?: ModelSelection | null | undefined;
   readonly prompt: string;
   readonly surfaceColor: string;
@@ -26,44 +26,35 @@ export function ComposerModelControl(props: {
 }) {
   const gt = useGT();
   const m = useMessages();
+  const { environmentId, cwd, selection } = props;
+  const { account, name, catalogModel } = useAtomValue(
+    serverEnvironment.modelLabelAtom({ environmentId, cwd, selection }),
+  );
   const descriptors = resolveProviderOptionDescriptors({
-    capabilities: props.modelOption?.capabilities,
-    selections: props.selection?.options,
+    capabilities: catalogModel?.capabilities,
+    selections: selection.options,
   });
   const promptTraits = getPromptControlledTraits(descriptors, props.prompt);
-  const summary = props.provider
-    ? buildTraitsTriggerDisplay(
-        {
-          descriptors,
-          primarySelectDescriptorId: promptTraits.primarySelectDescriptor?.id ?? null,
-          ultrathinkPromptControlled: promptTraits.ultrathinkPromptControlled,
-          modelSelection: props.selection,
-          reportedModelSelection: props.reportedSelection,
-        },
-        m,
-      ).label
-    : "";
-  const badge = props.modelOption?.providerBadge;
-  // A hidden model has no option.
-  const label =
-    props.modelOption?.label ??
-    resolveModelLabel(props.provider, props.selection?.model).name ??
-    gt`Choose model`;
-  const providerNameLabel = badge
-    ? providerInstanceNameLabel({
-        provider: props.modelOption?.providerDriver,
-        iconUrl: props.modelOption?.providerIconUrl,
-        displayName: badge.displayName,
-        showBadge: badge.showBadge,
-      })
-    : null;
-  const shortLabel = props.modelOption?.shortName ?? label;
+  const summary = buildTraitsTriggerDisplay(
+    {
+      descriptors,
+      primarySelectDescriptorId: promptTraits.primarySelectDescriptor?.id ?? null,
+      ultrathinkPromptControlled: promptTraits.ultrathinkPromptControlled,
+      modelSelection: selection,
+      reportedModelSelection: props.reportedSelection,
+    },
+    m,
+  ).label;
+  const { displayName, showBadge } = account;
+  const icon = { provider: account.driverKind, iconUrl: account.acpRegistryIconUrl };
+  const providerNameLabel = providerInstanceNameLabel({ ...icon, displayName, showBadge });
+  const label = name ?? gt`Choose model`;
   return (
     <ComposerInlineControl
       accessibilityLabel={[
         gt`Model and reasoning settings`,
-        label,
-        badge?.showBadge ? badge.displayName : null,
+        catalogModel?.name ?? label,
+        showBadge ? displayName : null,
         summary,
       ]
         .filter(Boolean)
@@ -71,27 +62,18 @@ export function ComposerModelControl(props: {
       size={props.size}
       disabled={props.disabled}
       emphasized
-      renderIcon={(size) =>
-        badge?.showBadge ? (
-          <ProviderInstanceIcon
-            iconUrl={props.modelOption?.providerIconUrl}
-            provider={props.modelOption?.providerDriver}
-            displayName={badge.displayName}
-            accentColor={badge.accentColor}
-            badgeText={badge.initials}
-            showBadge
-            surfaceColor={props.surfaceColor}
-            size={size}
-          />
-        ) : (
-          <ProviderIcon
-            iconUrl={props.modelOption?.providerIconUrl ?? props.provider?.iconUrl}
-            provider={props.modelOption?.providerDriver ?? props.provider?.driver}
-            size={size}
-          />
-        )
-      }
-      label={providerNameLabel ?? shortLabel}
+      renderIcon={(size) => (
+        <ProviderInstanceIcon
+          {...icon}
+          displayName={displayName}
+          accentColor={account.accentColor}
+          badgeText={account.badgeText}
+          showBadge={showBadge}
+          surfaceColor={props.surfaceColor}
+          size={size}
+        />
+      )}
+      label={providerNameLabel ?? label}
       labelEllipsizeMode={providerNameLabel ? "middle" : undefined}
       iconOnly={props.iconOnly}
       suffixWidth={providerNameLabel ? 96 : undefined}
@@ -105,7 +87,7 @@ export function ComposerModelControl(props: {
             }
             numberOfLines={1}
           >
-            {shortLabel}
+            {label}
             {summary ? ` · ${summary}` : ""}
           </Text>
         ) : summary ? (

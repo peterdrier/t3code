@@ -35,6 +35,7 @@ export function ModelLabel({
       accentColor={account.accentColor}
       showBadge={account.showBadge}
       badgeText={account.badgeText}
+      surfaceColor={mode === "control" ? theme.cardAlt : theme.screen}
     />
   );
   if (mode === "logo") return logo;

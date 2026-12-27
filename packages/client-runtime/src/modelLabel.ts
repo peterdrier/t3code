@@ -89,9 +89,10 @@ export function resolveModelLabel(
   // Saved options belong to the model picked, not to another one the provider ran.
   const picked = selection && selected === model ? { ...selection, model } : null;
   return {
-    name: catalogModel
-      ? getTriggerDisplayModelName(catalogModel, provider?.driver)
-      : formatModelSlugName(requested),
+    name: getTriggerDisplayModelName(
+      catalogModel ?? { name: formatModelSlugName(requested) },
+      provider?.driver,
+    ),
     effort:
       picked &&
       formatModelSelectionEffort(

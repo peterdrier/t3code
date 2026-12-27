@@ -702,13 +702,14 @@ function SubagentTimelineTooltip(
   );
   return (
     <SubagentTooltipContent
-      environmentId={props.remote?.environmentId ?? environmentId}
+      environmentId={environmentId}
       title={formatSubagentDisplayTitle(child?.title ?? props.title)}
       model={props.model}
       providerInstanceId={providerInstanceId}
       origin={props.origin}
       modelSelection={modelSelection}
-      driver={props.remote === undefined ? props.driver : undefined}
+      driver={props.driver}
+      remoteChild={props.remote}
       elapsed={props.elapsed}
       status={props.status}
       result={props.result}

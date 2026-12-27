@@ -5,6 +5,7 @@ import { subagentModelLabelTarget } from "@t3tools/client-runtime/state/subagent
 import {
   workflowMemberCachedLabel,
   workflowMemberModelSelection,
+  workflowMemberSpeed,
   type RuntimeSubagent,
   type SubagentWorkflowGroup,
 } from "@t3tools/client-runtime/state/subagentRuntime";
@@ -34,7 +35,6 @@ import {
   nextWorkflowSelection,
   resolveSubagentRowPresentation,
   workflowMemberDetail,
-  workflowMemberSpeed,
   workflowRail,
   type WorkflowRailTone,
 } from "./threadAgentsPresentation.ts";

@@ -863,12 +863,6 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
   };
   const submitDraft = isRecordingDictation ? handleDictationSend : handleSend;
 
-  const currentModelOption =
-    modelOptions.find(
-      (option) =>
-        option.selection.instanceId === currentModelSelection.instanceId &&
-        option.selection.model === currentModelSelection.model,
-    ) ?? null;
   const openSettings = () => {
     settingsSheetPresentation.open();
   };
@@ -945,9 +939,9 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     <View className={compactEditor.isExpanded ? "min-w-0 shrink" : "shrink-0"}>
       <ComposerModelControl
         size={usesLargeControls ? "large" : "regular"}
-        modelOption={currentModelOption}
+        environmentId={props.environmentId}
+        cwd={props.projectCwd}
         selection={currentModelSelection}
-        provider={selectedProviderStatus}
         reportedSelection={props.reportedModelSelection}
         prompt={draftMessage}
         surfaceColor={composerPanel}

@@ -9,9 +9,9 @@ import {
 import { threadKey } from "@t3tools/client-runtime/state/entities";
 import {
   formatSubagentDisplayTitle,
-  resolveSubagentCwd,
   subagentCardDetail,
   subagentDetailPreview,
+  subagentModelLabelTarget,
   summarizeSubagentStatuses,
 } from "@t3tools/client-runtime/state/subagent-display";
 import {
@@ -459,19 +459,19 @@ function SubagentRowItem(props: {
     metadataSelection?.instanceId ?? subagent?.providerInstanceId ?? childShell?.providerInstanceId;
   const childProject =
     childShell?.projectId !== undefined ? ctx.projectsById.get(childShell.projectId) : undefined;
-  const cwd = resolveSubagentCwd({
-    parentThread: ctx.currentThread,
-    childThread: childShell,
-    parentProject: ctx.currentProject,
-    childProject,
-  });
   const modelLabel = useModelLabel(
-    providerInstanceId && {
-      environmentId: ctx.threadRef.environmentId,
-      cwd,
-      selection: { ...metadataSelection, instanceId: providerInstanceId },
-      reportedModel: subagent?.model,
-    },
+    providerInstanceId && !subagent?.remoteChild
+      ? subagentModelLabelTarget(
+          ctx.threadRef.environmentId,
+          { ...subagent, modelSelection: metadataSelection, providerInstanceId },
+          {
+            parentThread: ctx.currentThread,
+            childThread: childShell,
+            parentProject: ctx.currentProject,
+            childProject,
+          },
+        )
+      : null,
   )?.name;
 
   if (subagent?.remoteChild !== undefined) {

@@ -106,7 +106,7 @@ export function subagentModelLabelTarget(
       | OrchestrationV2Subagent[Key]
       | undefined;
   },
-  cwd?: string,
+  threads: SubagentWorkspaceInput = {},
 ): ModelLabelTarget {
   const { model, modelSelection, providerInstanceId, remoteChild, driver } = subagent;
   return {
@@ -114,18 +114,14 @@ export function subagentModelLabelTarget(
     selection: { ...modelSelection, instanceId: providerInstanceId },
     reportedModel: model,
     driver: remoteChild ? undefined : driver,
-    cwd,
+    // A remote child's machine doesn't have its parent's folder.
+    cwd:
+      threads.childThread?.worktreePath ??
+      threads.childProject?.workspaceRoot ??
+      (remoteChild
+        ? undefined
+        : (threads.parentThread?.worktreePath ?? threads.parentProject?.workspaceRoot)),
   };
-}
-
-/** The folder a subagent works in. Its own provider config can list models others don't. */
-export function resolveSubagentCwd(input: SubagentWorkspaceInput): string | undefined {
-  return (
-    input.childThread?.worktreePath ??
-    input.childProject?.workspaceRoot ??
-    input.parentThread?.worktreePath ??
-    input.parentProject?.workspaceRoot
-  );
 }
 
 /** The project and checkout a subagent works in, where they differ from its parent's. */

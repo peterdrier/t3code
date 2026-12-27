@@ -15,6 +15,7 @@ import {
   type OrchestrationV2RuntimeRequest,
 } from "@t3tools/contracts/orchestrationV2";
 import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { DEFAULT_VARIANT_CHOICE_ID } from "@t3tools/shared/model";
 import * as DateTime from "effect/DateTime";
 import {
   usageLimitBlockedRun,
@@ -438,6 +439,10 @@ describe("formatModelSelectionEffort", () => {
     expect(formatModelSelectionEffort(selection("effort", "xhigh"), model)).toBe("Extra High");
     expect(formatModelSelectionEffort(selection("effort", "legacy"), model)).toBe("legacy");
     expect(formatModelSelectionEffort(selection("thinking", "high"), undefined)).toBe("high");
+    expect(formatModelSelectionEffort(selection("thinking", "high"), model)).toBe("high");
+    expect(formatModelSelectionEffort(selection("effort", DEFAULT_VARIANT_CHOICE_ID), model)).toBe(
+      null,
+    );
   });
 });
 

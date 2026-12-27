@@ -7,9 +7,9 @@ import type {
 } from "@t3tools/contracts/orchestrationV2";
 import type { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import {
-  resolveSubagentCwd,
   resolveSubagentWorkspace,
   subagentCardPreview,
+  subagentModelLabelTarget,
 } from "@t3tools/client-runtime/state/subagent-display";
 import { useGT, useMessages } from "gt-react";
 import type { ReactNode } from "react";
@@ -34,6 +34,7 @@ export function SubagentTooltipContent(props: {
   origin: OrchestrationV2Subagent["origin"];
   modelSelection?: OrchestrationV2Subagent["modelSelection"];
   driver?: ProviderDriverKind | undefined;
+  remoteChild?: OrchestrationV2Subagent["remoteChild"];
   elapsed?: ReactNode;
   parentThread?: Pick<OrchestrationV2ThreadShell, "projectId" | "worktreePath"> | undefined;
   childThread?:
@@ -70,16 +71,16 @@ export function SubagentTooltipContent(props: {
       <ModelLabel
         mode="card"
         showEffort
-        environmentId={props.environmentId}
-        cwd={resolveSubagentCwd(props)}
-        driver={props.driver}
-        reportedModel={props.model}
-        // A child moved to another account picked its model there, not here.
-        selection={
-          selection?.instanceId === props.providerInstanceId
-            ? selection
-            : { instanceId: props.providerInstanceId }
-        }
+        {...subagentModelLabelTarget(
+          props.environmentId,
+          {
+            ...props,
+            // A child moved to another account picked its model there, not here.
+            modelSelection:
+              selection?.instanceId === props.providerInstanceId ? selection : undefined,
+          },
+          props,
+        )}
       />
       <div className="flex min-w-0 items-center justify-between gap-4">
         <span

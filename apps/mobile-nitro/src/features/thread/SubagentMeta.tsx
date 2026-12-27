@@ -2,7 +2,6 @@ import { useAtomValue } from "@effect/atom-react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import {
-  resolveSubagentCwd,
   resolveSubagentWorkspace,
   subagentModelLabelTarget,
 } from "@t3tools/client-runtime/state/subagent-display";
@@ -220,13 +219,7 @@ function ResolvedSubagentMetadataSegments(props: {
   const branchLabel = m(msg({ context: "field label" })`Branch`);
   return (
     <>
-      <ModelLabel
-        {...subagentModelLabelTarget(
-          props.environmentId,
-          props.subagent,
-          resolveSubagentCwd(threads),
-        )}
-      />
+      <ModelLabel {...subagentModelLabelTarget(props.environmentId, props.subagent, threads)} />
       {resolveSubagentWorkspace(threads, m).map(({ label, value }) => (
         <View key={label} layout={SEGMENT_LAYOUT}>
           <MetaSeparator />

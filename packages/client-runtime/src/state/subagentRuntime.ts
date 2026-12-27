@@ -282,6 +282,10 @@ export function workflowMemberModelSelection(
   };
 }
 
+export function workflowMemberSpeed({ speed }: Pick<RuntimeSubagent, "speed">) {
+  return speed ? speed.charAt(0).toUpperCase() + speed.slice(1) : null;
+}
+
 export function projectedSubagentsToRuntime(
   subagents: ReadonlyArray<{
     readonly id: string;

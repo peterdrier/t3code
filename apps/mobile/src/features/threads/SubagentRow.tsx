@@ -1,6 +1,5 @@
 import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
-  resolveSubagentCwd,
   resolveSubagentWorkspace,
   subagentModelLabelTarget,
 } from "@t3tools/client-runtime/state/subagent-display";
@@ -188,13 +187,7 @@ function ResolvedSubagentMetadataSegments(props: {
   const branchLabel = messages(msg({ context: "field label" })`Branch`);
   return (
     <>
-      <ModelLabel
-        {...subagentModelLabelTarget(
-          props.environmentId,
-          props.subagent,
-          resolveSubagentCwd(threads),
-        )}
-      />
+      <ModelLabel {...subagentModelLabelTarget(props.environmentId, props.subagent, threads)} />
       {resolveSubagentWorkspace(threads, messages).map(({ label, value }) => (
         // Preserve the label against flattening without making it a separate accessibility stop.
         <View

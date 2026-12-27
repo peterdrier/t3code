@@ -162,10 +162,6 @@ export function nextWorkflowSelection(
   );
 }
 
-export function workflowMemberSpeed({ speed }: Pick<RuntimeSubagent, "speed">) {
-  return speed ? speed.charAt(0).toUpperCase() + speed.slice(1) : null;
-}
-
 export function workflowMemberDetail(
   member: Pick<RuntimeSubagent, "status" | "progress" | "result" | "error">,
 ) {

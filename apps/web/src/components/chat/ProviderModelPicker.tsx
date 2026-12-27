@@ -253,16 +253,15 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
       driverKind: entry?.driverKind,
       model: selection.model,
       options: props.modelOptionsByInstance.get(selection.instanceId) ?? [],
-    });
+    }) ?? { name: formatModelSlugName(selection.model), isUnavailable: false };
     return {
       ...selection,
       entry,
-      label: model
-        ? withUnavailable(getTriggerDisplayModelName(model, entry?.driverKind), model.isUnavailable)
-        : formatModelSlugName(selection.model),
-      fullLabel: model
-        ? withUnavailable(getDisplayModelName(model), model.isUnavailable)
-        : formatModelSlugName(selection.model),
+      label: withUnavailable(
+        getTriggerDisplayModelName(model, entry?.driverKind),
+        model.isUnavailable,
+      ),
+      fullLabel: withUnavailable(getDisplayModelName(model), model.isUnavailable),
     };
   });
   const multipleLabel = selectedEntries
@@ -444,7 +443,10 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
             <span data-chat-provider-model-picker-icon className="contents">
               <ModelLabelLogo
                 account={{
-                  ...activeEntry,
+                  driverKind: activeEntry.driverKind,
+                  displayName: activeEntry.displayName,
+                  accentColor: activeEntry.accentColor,
+                  acpRegistryIconUrl: activeEntry.acpRegistryIconUrl,
                   showBadge: shouldShowInstanceBadge(activeEntry, props.instanceEntries),
                   badgeText: resolveProviderInstanceInitials(activeEntry, props.instanceEntries),
                 }}

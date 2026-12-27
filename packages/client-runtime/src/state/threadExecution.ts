@@ -348,19 +348,10 @@ export function formatModelSelectionEffort(
   model: ServerProviderModel | undefined,
   reportedSelection?: ModelSelection | null,
 ): string | null {
-  const caps = model?.capabilities;
-  if (!caps) {
-    return (
-      REASONING_EFFORT_OPTION_IDS.map((id) =>
-        getModelSelectionStringOptionValue(selection, id),
-      ).find((value) => value && value !== DEFAULT_VARIANT_CHOICE_ID) ?? null
-    );
-  }
-  const options = withLegacyUltracodeEffort(caps.optionDescriptors, selection.options);
+  const descriptors = model?.capabilities?.optionDescriptors ?? [];
+  const options = withLegacyUltracodeEffort(descriptors, selection.options);
   const current = options ? { ...selection, options } : selection;
-  const selectDescriptors = (caps.optionDescriptors ?? []).filter(
-    (candidate) => candidate.type === "select",
-  );
+  const selectDescriptors = descriptors.filter((candidate) => candidate.type === "select");
   const reasoningDescriptors = [
     ...selectDescriptors.filter((candidate) => candidate.role === "reasoning"),
     ...REASONING_EFFORT_OPTION_IDS.flatMap((id) => {
@@ -375,11 +366,15 @@ export function formatModelSelectionEffort(
     const value = getProviderOptionStatedValue(descriptor.id, current, reportedSelection);
     if (typeof value === "boolean") continue;
     // Without a stated variant none is sent, which is the catalog's Default choice.
-    const isDefault = !value || value === "default";
+    const isDefault = !value || value === "default" || value === DEFAULT_VARIANT_CHOICE_ID;
     const label = labelOf(value) ?? (isDefault ? labelOf(DEFAULT_VARIANT_CHOICE_ID) : value);
     if (label) return label;
   }
-  return null;
+  return (
+    REASONING_EFFORT_OPTION_IDS.map((id) => getModelSelectionStringOptionValue(selection, id)).find(
+      (value) => value && value !== DEFAULT_VARIANT_CHOICE_ID,
+    ) ?? null
+  );
 }
 
 const SUBAGENT_STATUS_LABELS: Record<OrchestrationV2ExecutionNode["status"], string> = {
