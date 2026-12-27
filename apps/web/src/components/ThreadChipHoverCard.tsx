@@ -1,15 +1,10 @@
-import { useAtomValue } from "@effect/atom-react";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
-import * as Atom from "effect/reactivity/Atom";
 import { CircleAlertIcon, GitBranchIcon } from "lucide-react";
 import { useGT } from "gt-react";
 
 import { useSupportsMultiplePullRequests } from "~/hooks/useSupportsMultiplePullRequests";
 import { useQuietThreadShell, type useProject } from "~/state/entities";
-import { EMPTY_SERVER_PROVIDERS, providersIgnoringCheckedAtAtom } from "~/state/server";
-import { deriveProviderInstanceEntries } from "~/providerInstances";
 import { textDirection } from "~/textDirection";
-import { getTriggerDisplayModelName } from "./chat/providerIconUtils";
 import { ModelLabel } from "./chat/ModelLabel";
 import { ProjectFavicon } from "./ProjectFavicon";
 import { ThreadHoverCard } from "./ThreadHoverCard";
@@ -17,10 +12,6 @@ import { ThreadPullRequestsMiniList } from "./ThreadStatusIndicators";
 import { MiddleTruncate } from "./ui/middle-truncate";
 
 type ChipProject = NonNullable<ReturnType<typeof useProject>>;
-
-const EMPTY_PROVIDERS_ATOM = Atom.make(EMPTY_SERVER_PROVIDERS).pipe(
-  Atom.withLabel("web-thread-chip-hover-card-empty-providers"),
-);
 
 export function ThreadChipHoverCard(props: {
   threadRef: ScopedThreadRef;
@@ -34,22 +25,6 @@ export function ThreadChipHoverCard(props: {
   const supportsMultiplePullRequests = useSupportsMultiplePullRequests(
     shell?.environmentId ?? null,
   );
-  const instanceId = shell
-    ? (shell.runtime?.providerInstanceId ?? shell.modelSelection.instanceId)
-    : null;
-  const provider = useAtomValue(
-    shell && instanceId
-      ? providersIgnoringCheckedAtAtom(shell.environmentId)
-      : EMPTY_PROVIDERS_ATOM,
-    (providers) =>
-      instanceId ? (providers.find((entry) => entry.instanceId === instanceId) ?? null) : null,
-  );
-  const model = shell
-    ? provider?.models.find((entry) => entry.slug === shell.modelSelection.model)
-    : undefined;
-  const modelLabel = model
-    ? getTriggerDisplayModelName(model, provider?.driver)
-    : shell?.modelSelection.model.trim();
   return (
     <ThreadHoverCard
       title={props.title}
@@ -88,10 +63,16 @@ export function ThreadChipHoverCard(props: {
           <MiddleTruncate value={shell.branch} className="flex" />
         </div>
       ) : null}
-      {provider && modelLabel ? (
-        <ModelLabel mode="card" provider={deriveProviderInstanceEntries([provider])[0]!}>
-          {modelLabel}
-        </ModelLabel>
+      {shell ? (
+        <ModelLabel
+          mode="card"
+          environmentId={shell.environmentId}
+          cwd={shell.worktreePath ?? props.project?.workspaceRoot}
+          selection={{
+            instanceId: shell.runtime?.providerInstanceId ?? shell.modelSelection.instanceId,
+            model: shell.modelSelection.model,
+          }}
+        />
       ) : null}
       {props.unreadable ? (
         <div className="flex min-w-0 items-start gap-2 text-warning">

@@ -1,7 +1,6 @@
 import { T, useGT, useMessages } from "gt-react";
 import type { SideThreadOpenIntent } from "@t3tools/client-runtime/side-thread";
 import { useSideThreadTrigger } from "../../hooks/useSideThreadTrigger";
-import { useAtomValue } from "@effect/atom-react";
 import {
   isTerminalSubagentStatus,
   workflowMemberModelSelection,
@@ -11,12 +10,10 @@ import {
 } from "@t3tools/client-runtime/state/subagentRuntime";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import type { ServerProvider } from "@t3tools/contracts/server";
 import { ChevronRightIcon, WorkflowIcon } from "lucide-react";
 import { useState } from "react";
 
 import { cn } from "../../lib/utils";
-import { providersIgnoringCheckedAtAtom } from "../../state/server";
 import ChatMarkdown from "../ChatMarkdown";
 import { ThreadHoverCardPopup } from "../ThreadHoverCard";
 import { Button } from "../ui/button";
@@ -43,7 +40,6 @@ export function WorkflowOpeningBlock(props: {
   const gt = useGT();
   const { opening } = props;
   const m = useMessages();
-  const providers = useAtomValue(providersIgnoringCheckedAtAtom(props.environmentId));
   const headline = workflowOpeningHeadline(opening, m);
   const phases = opening.group?.phases.filter((phase) => phase.members.length > 0) ?? [];
   const memberRow = (member: RuntimeSubagent) =>
@@ -53,7 +49,6 @@ export function WorkflowOpeningBlock(props: {
         member={member}
         environmentId={props.environmentId}
         providerInstanceId={opening.providerInstanceId}
-        providers={providers}
         driver={opening.driver ?? undefined}
         onOpenThread={props.onOpenThread}
       />
@@ -114,7 +109,6 @@ function WorkflowMemberRow(props: {
   readonly member: RuntimeSubagent;
   readonly environmentId: EnvironmentId;
   readonly providerInstanceId: ProviderInstanceId;
-  readonly providers: ReadonlyArray<ServerProvider>;
   readonly driver: ProviderDriverKind | undefined;
   readonly onOpenThread: (threadId: string, intent?: SideThreadOpenIntent) => void;
 }) {
@@ -191,15 +185,12 @@ function WorkflowMemberRow(props: {
         </TooltipTrigger>
         <ThreadHoverCardPopup>
           <SubagentTooltipContent
+            environmentId={props.environmentId}
             title={member.title}
             model={member.model}
             providerInstanceId={props.providerInstanceId}
             origin="provider_native"
             modelSelection={workflowMemberModelSelection(member, props.providerInstanceId)}
-            provider={props.providers.find(
-              (provider) => provider.instanceId === props.providerInstanceId,
-            )}
-            providers={props.providers}
             driver={props.driver}
             elapsed={<WorkflowMemberElapsed environmentId={props.environmentId} member={member} />}
             status={member.status}

@@ -1,4 +1,3 @@
-import { formatModelSlugName } from "@t3tools/shared/model";
 import { useSharedThreadPullRequestBadge } from "~/state/pullRequests";
 import { useAtomMount, useAtomValue } from "@effect/atom-react";
 import { asLaunchingThread } from "@t3tools/client-runtime/state/thread-inbox";
@@ -147,7 +146,6 @@ import { ThreadSearchMatchExcerpt } from "../ThreadSearchMatch";
 import { makeWorkspaceFileDropHandlers } from "../chat/workspaceFileDrop";
 import { ModelLabel } from "../chat/ModelLabel";
 import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
-import { getTriggerDisplayModelName } from "../chat/providerIconUtils";
 import { shouldShowInstanceBadge, type ProviderInstanceEntry } from "../../providerInstances";
 import { useThreadRunningTerminalIds } from "../../state/terminalSessions";
 import { InlineButton } from "../ui/button";
@@ -175,7 +173,7 @@ import { useThreadHasUnsentDraft } from "../../composerDraftStore";
 import { useThreadIntentPrefetch } from "./useThreadIntentPrefetch";
 
 // The fields thread rows show. Provider status pushes refresh `checkedAt`,
-// status and auth on every provider; leaving those out keeps each
+// status, auth and models on every provider; leaving those out keeps each
 // environment's map, and every memoized row, stable across them.
 export type SidebarProviderEntry = Pick<
   ProviderInstanceEntry,
@@ -186,7 +184,6 @@ export type SidebarProviderEntry = Pick<
   | "accentColor"
   | "acpRegistryAgentId"
   | "acpRegistryIconUrl"
-  | "models"
 >;
 function PendingSyncLabel() {
   return (
@@ -326,10 +323,7 @@ function SidebarThreadTooltip({
   projectDisplayName,
   environmentLabel,
   environmentMachine,
-  providerEntry,
   providerEntryByInstanceId,
-  modelInstanceId,
-  modelLabel,
   branchMismatch,
   terminalStatus,
   terminalProcessCount,
@@ -340,10 +334,7 @@ function SidebarThreadTooltip({
   projectDisplayName: string | null;
   environmentLabel: string | null;
   environmentMachine: EnvironmentMachineKind;
-  providerEntry: SidebarProviderEntry | null;
   providerEntryByInstanceId: ReadonlyMap<string, SidebarProviderEntry>;
-  modelInstanceId: string;
-  modelLabel: string;
   branchMismatch: {
     threadBranch: string;
     currentBranch: string;
@@ -352,6 +343,7 @@ function SidebarThreadTooltip({
   terminalProcessCount: number;
 }) {
   const worktreePath = thread.worktreePath?.trim();
+  const modelInstanceId = thread.runtime?.providerInstanceId ?? thread.modelSelection.instanceId;
   const previousProviderNames = thread.providerInstanceHistory
     .filter((instanceId) => instanceId !== modelInstanceId)
     .map((instanceId) => providerEntryByInstanceId.get(instanceId)?.displayName ?? instanceId);
@@ -427,15 +419,12 @@ function SidebarThreadTooltip({
             </div>
           </div>
         ) : null}
-        {providerEntry ? (
-          <ModelLabel
-            mode="card"
-            provider={providerEntry}
-            accounts={[...providerEntryByInstanceId.values()]}
-          >
-            {modelLabel}
-          </ModelLabel>
-        ) : null}
+        <ModelLabel
+          mode="card"
+          environmentId={thread.environmentId}
+          cwd={thread.worktreePath ?? project?.workspaceRoot}
+          selection={{ instanceId: modelInstanceId, model: thread.modelSelection.model }}
+        />
         {previousProviderNames.length > 0 ? (
           <div className="flex min-w-0 items-center gap-2">
             <ArrowRightLeftIcon className="size-3 shrink-0 stroke-muted-foreground" />
@@ -1129,15 +1118,6 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   });
   const prStatus = prStatusIndicator(pr, linkedPullRequestStatus?.sourceControlProvider, messages);
 
-  const modelInstanceId = thread.runtime?.providerInstanceId ?? thread.modelSelection.instanceId;
-  const providerEntry = props.providerEntryByInstanceId.get(modelInstanceId) ?? null;
-  const selectedModel = providerEntry?.models.find(
-    (model) => model.slug === thread.modelSelection.model,
-  );
-  const modelLabel = selectedModel
-    ? getTriggerDisplayModelName(selectedModel, providerEntry?.driverKind)
-    : formatModelSlugName(thread.modelSelection.model);
-
   const projectIconFallbacks = props.projectIconFallbacks ?? [];
   const detailsTooltip = (
     <SidebarThreadTooltip
@@ -1147,10 +1127,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       projectDisplayName={props.projectDisplayName}
       environmentLabel={props.environmentLabel}
       environmentMachine={props.environmentMachine}
-      providerEntry={providerEntry}
       providerEntryByInstanceId={props.providerEntryByInstanceId}
-      modelInstanceId={modelInstanceId}
-      modelLabel={modelLabel}
       branchMismatch={branchMismatch}
       terminalStatus={terminalStatus}
       terminalProcessCount={terminalProcessCount}
@@ -2433,14 +2410,6 @@ export const SidebarSearchResultRow = memo(function SidebarSearchResultRow(props
     activeThreadBranch: thread.branch,
     currentGitBranch: visibleGitStatus?.refName ?? null,
   });
-  const modelInstanceId = thread.runtime?.providerInstanceId ?? thread.modelSelection.instanceId;
-  const providerEntry = props.providerEntryByInstanceId.get(modelInstanceId) ?? null;
-  const selectedModel = providerEntry?.models.find(
-    (model) => model.slug === thread.modelSelection.model,
-  );
-  const modelLabel = selectedModel
-    ? getTriggerDisplayModelName(selectedModel, providerEntry?.driverKind)
-    : thread.modelSelection.model;
   const runningTerminalIds = useThreadRunningTerminalIds({
     environmentId: thread.environmentId,
     threadId: thread.id,
@@ -2471,10 +2440,7 @@ export const SidebarSearchResultRow = memo(function SidebarSearchResultRow(props
             projectDisplayName={props.projectDisplayName}
             environmentLabel={props.environmentLabel}
             environmentMachine={props.environmentMachine}
-            providerEntry={providerEntry}
             providerEntryByInstanceId={props.providerEntryByInstanceId}
-            modelInstanceId={modelInstanceId}
-            modelLabel={modelLabel}
             branchMismatch={branchMismatch}
             terminalStatus={terminalStatus}
             terminalProcessCount={runningTerminalIds.length}

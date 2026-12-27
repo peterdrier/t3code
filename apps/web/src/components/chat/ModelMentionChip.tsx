@@ -1,63 +1,15 @@
 import { useGT } from "gt-react";
-import { useAtomValue } from "@effect/atom-react";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
+import { ProviderInstanceId, type ProviderDriverKind } from "@t3tools/contracts/providerInstance";
 import * as Option from "effect/Option";
 import * as Atom from "effect/reactivity/Atom";
 
-import { brandProviderInstanceEntries, deriveProviderInstanceEntries } from "~/providerInstances";
+import { useModelLabel } from "~/state/modelLabel";
 import { serverEnvironment } from "~/state/server";
 import { contextChipAccentWithHueOf } from "~/themePalette";
 import { ContextChipPopover } from "../contextChipParts";
 import { ProviderInstanceIcon, providerLogoColor } from "./ProviderInstanceIcon";
 import { getDisplayModelName } from "./providerIconUtils";
-
-interface ModelMentionPresentation {
-  readonly label: string;
-  readonly providerLabel: string;
-  readonly driverKind: ProviderDriverKind;
-  readonly providerDisplayName: string;
-  readonly acpRegistryAgentId: string | undefined;
-  readonly acpRegistryIconUrl: string | undefined;
-}
-
-function presentationsEqual(left: ModelMentionPresentation, right: ModelMentionPresentation) {
-  return (
-    left.label === right.label &&
-    left.providerLabel === right.providerLabel &&
-    left.driverKind === right.driverKind &&
-    left.providerDisplayName === right.providerDisplayName &&
-    left.acpRegistryAgentId === right.acpRegistryAgentId &&
-    left.acpRegistryIconUrl === right.acpRegistryIconUrl
-  );
-}
-
-// Keyed per mention so provider status pushes don't rerender every message that names a model.
-const modelMentionPresentationAtom = Atom.family((key: string) =>
-  Atom.make((get): ModelMentionPresentation | null => {
-    const [environmentId, instanceId, model] = key.split("\u0000") as [string, string, string];
-    if (!environmentId) return null;
-    const config = get(serverEnvironment.configValueAtom(environmentId as EnvironmentId));
-    const provider = config?.providers.find((candidate) => candidate.instanceId === instanceId);
-    const option = provider?.models.find((candidate) => candidate.slug === model);
-    if (!config || !provider || !option) return null;
-    const [entry] = brandProviderInstanceEntries(
-      deriveProviderInstanceEntries([provider]),
-      config.settings,
-    );
-    if (!entry) return null;
-    const next: ModelMentionPresentation = {
-      label: getDisplayModelName(option),
-      providerLabel: option.subProvider ?? entry.displayName,
-      driverKind: entry.driverKind,
-      providerDisplayName: entry.displayName,
-      acpRegistryAgentId: entry.acpRegistryAgentId,
-      acpRegistryIconUrl: entry.acpRegistryIconUrl,
-    };
-    const previous = Option.getOrNull(get.self<ModelMentionPresentation | null>());
-    return previous && presentationsEqual(previous, next) ? previous : next;
-  }).pipe(Atom.withLabel("model-mention-presentation")),
-);
 
 export function modelMentionKey(instanceId: string, model: string): string {
   return `${instanceId}\u0000${model}`;
@@ -93,34 +45,39 @@ export function ModelMentionChip(props: {
   source: string;
 }) {
   const gt = useGT();
-  const presentation = useAtomValue(
-    modelMentionPresentationAtom(
-      `${props.environmentId ?? ""}\u0000${modelMentionKey(props.instanceId, props.model)}`,
-    ),
+  const { model } = props;
+  const instanceId = ProviderInstanceId.make(props.instanceId);
+  const details = useModelLabel(
+    props.environmentId
+      ? { environmentId: props.environmentId, selection: { instanceId, model } }
+      : null,
   );
-  if (!presentation) return props.source;
-  const accent = logoAccent(presentation.driverKind);
+  // Only a model the account lists by this exact slug becomes a chip.
+  if (!details?.account || details.catalogModel?.slug !== model) return props.source;
+  const { account, catalogModel } = details;
+  const label = getDisplayModelName(catalogModel);
+  const accent = logoAccent(account.driverKind);
   return (
     <ContextChipPopover
       kind="neutral"
       accent={accent}
       icon={
         <ProviderInstanceIcon
-          driverKind={presentation.driverKind}
-          displayName={presentation.providerDisplayName}
-          acpRegistryAgentId={presentation.acpRegistryAgentId}
-          acpRegistryIconUrl={presentation.acpRegistryIconUrl}
+          driverKind={account.driverKind}
+          displayName={account.displayName}
+          acpRegistryAgentId={account.acpRegistryAgentId}
+          acpRegistryIconUrl={account.acpRegistryIconUrl}
           className="z-auto"
           iconClassName="size-[1em]"
         />
       }
-      label={presentation.label}
-      accessibleLabel={gt`Model ${{ label: presentation.label }}`}
+      label={label}
+      accessibleLabel={gt`Model ${{ label }}`}
       copyMarkdown={props.source}
     >
       <div className="space-y-1 p-2 text-sm">
-        <p className="font-medium">{presentation.label}</p>
-        <p className="text-muted-foreground">{presentation.providerLabel}</p>
+        <p className="font-medium">{label}</p>
+        <p className="text-muted-foreground">{catalogModel.subProvider ?? account.displayName}</p>
         <p className="font-mono text-xs text-muted-foreground">{props.source}</p>
       </div>
     </ContextChipPopover>

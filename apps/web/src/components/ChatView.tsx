@@ -142,7 +142,6 @@ import {
   canResumeThread,
   deriveProviderExtensionStatuses,
   deriveReportedModelSelection,
-  formatModelSelectionEffort,
   presentProviderStarting,
   pendingProviderStartup,
   shellPendingBackgroundTasks,
@@ -175,7 +174,6 @@ import {
   scopeProjectRef,
   scopeThreadRef,
 } from "@t3tools/client-runtime/environment";
-import { formatModelSlugName, resolveSelectableModel } from "@t3tools/shared/model";
 import { projectScriptCwd, resolveProjectScripts } from "@t3tools/shared/projectScripts";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import { backgroundWorkHoldsCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
@@ -395,7 +393,6 @@ import type {
 import { ThreadTimeline } from "./chat/ThreadTimeline";
 import { NativeChildWorkDialog } from "./chat/NativeChildWorkDialog";
 import { ProviderSubagentBar } from "./chat/ProviderSubagentBar";
-import { getTriggerDisplayModelName } from "./chat/providerIconUtils";
 import { resolveScrollToEndClearance } from "./composerFooterLayout";
 import { ChatHeader } from "./chat/ChatHeader";
 import { useSideChat } from "./chat/useSideChat";
@@ -509,7 +506,6 @@ const ACTIVE_RUN_STATUSES: ReadonlySet<string> = new Set([
   "running",
   "waiting",
 ]);
-const EMPTY_PROVIDER_MODELS: ServerProvider["models"] = [];
 const EMPTY_USAGE_LIMIT_SOURCES: UsageLimitSourceSnapshots = [];
 import {
   codexArtifactTemplatePromptToAppend,
@@ -2158,29 +2154,6 @@ export default function ChatView(props: ChatViewProps) {
   // Provider-native subagents cannot take messages; approvals and questions go to the top-level parent.
   const showProviderSubagentBar = isProviderSubagent;
   const composerMounted = !showProviderSubagentBar;
-  const providerSubagentModels = selectedProviderEntry?.models ?? EMPTY_PROVIDER_MODELS;
-  // Providers can report dated model ids or aliases.
-  const providerSubagentModelSlug = selectedProviderEntry
-    ? resolveSelectableModel(
-        selectedProviderEntry.driverKind,
-        activeThread?.modelSelection.model,
-        providerSubagentModels,
-      )
-    : null;
-  const providerSubagentCatalogModel = providerSubagentModels.find(
-    (model) => model.slug === providerSubagentModelSlug,
-  );
-  const providerSubagentModelLabel = providerSubagentCatalogModel
-    ? getTriggerDisplayModelName(providerSubagentCatalogModel, selectedProviderEntry?.driverKind)
-    : formatModelSlugName(activeThread?.modelSelection.model ?? "");
-  const providerSubagentEffortLabel =
-    activeThread === undefined
-      ? null
-      : formatModelSelectionEffort(
-          activeThread.modelSelection,
-          providerSubagentModels,
-          reportedModelSelection,
-        );
   const terminalShortcutLabelOptions = {
     context: {
       terminalFocus: true,
@@ -4507,13 +4480,12 @@ export default function ChatView(props: ChatViewProps) {
                           aria-busy={queuedRunEdit.isSaving}
                         >
                           <div className="relative z-10">
-                            {showProviderSubagentBar ? (
+                            {showProviderSubagentBar && activeThread ? (
                               <ProviderSubagentBar
-                                provider={selectedProviderEntry ?? null}
-                                accounts={providerInstanceEntries}
-                                modelLabel={providerSubagentModelLabel}
-                                effortLabel={providerSubagentEffortLabel}
                                 environmentId={environmentId}
+                                cwd={gitCwd}
+                                modelSelection={activeThread.modelSelection}
+                                reportedModelSelection={reportedModelSelection}
                                 status={providerSubagentStatus}
                                 onOpenParent={
                                   originLink?.open === undefined ? null : openOriginStable
@@ -5073,9 +5045,9 @@ function usePendingHandoffRow(
   return (
     <div className="chat-content-lane">
       <HandoffRow
-        environmentId={environmentId}
+        environmentId={providerEnvironmentId ?? environmentId}
+        cwd={cwd}
         endpoints={endpoints}
-        providers={resolveProvidersForCwd(available, cwd)}
         pending
       />
     </div>

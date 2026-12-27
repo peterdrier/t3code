@@ -112,7 +112,6 @@ interface PanelCtxValue {
   > | null;
   readonly currentProject: ReturnType<typeof useProjects>[number] | undefined;
   readonly projectsById: ReadonlyMap<string, ReturnType<typeof useProjects>[number]>;
-  readonly providers: ReadonlyArray<ServerProvider> | undefined;
   readonly providersByInstanceId: ReadonlyMap<string, ServerProvider>;
   readonly providersByEnvironment: ReadonlyMap<string, ReadonlyArray<ServerProvider>>;
   readonly openSurfaceIds: ReadonlySet<string>;
@@ -607,13 +606,12 @@ function SubagentRowItem(props: {
                   providerInstanceId ? (
                     <ThreadHoverCardPopup side="left">
                       <SubagentTooltipContent
+                        environmentId={ctx.threadRef.environmentId}
                         title={member.title}
                         model={member.model}
                         providerInstanceId={providerInstanceId}
                         origin="provider_native"
                         modelSelection={workflowMemberModelSelection(member, providerInstanceId)}
-                        provider={provider}
-                        providers={ctx.providers}
                         driver={driver}
                         elapsed={
                           <WorkflowMemberElapsed
@@ -719,13 +717,12 @@ function SubagentRowItem(props: {
           subagent && providerInstanceId ? (
             <ThreadHoverCardPopup side="left">
               <SubagentTooltipContent
+                environmentId={ctx.threadRef.environmentId}
                 title={title}
                 model={subagent.model ?? null}
                 providerInstanceId={providerInstanceId}
                 origin={subagent.origin}
                 modelSelection={metadataSelection}
-                provider={provider}
-                providers={ctx.providers}
                 driver={driver}
                 elapsed={
                   hasElapsed ? (
@@ -1010,7 +1007,6 @@ function EnabledThreadSubagentsPanel({ threadRef }: { readonly threadRef: Scoped
               ? projectsById.get(currentThread.projectId)
               : undefined,
           projectsById,
-          providers,
           providersByInstanceId,
           providersByEnvironment,
           openSurfaceIds: new Set(openSurfaces.map((surface) => surface.id)),

@@ -344,7 +344,7 @@ export const REASONING_EFFORT_OPTION_IDS: ReadonlyArray<string> = [
   "thinking",
 ];
 
-export function formatModelSelectionEffort(
+function formatModelSelectionEffort(
   selection: ModelSelection,
   models: ReadonlyArray<ServerProviderModel> = [],
   reportedSelection?: ModelSelection | null,
@@ -384,16 +384,20 @@ export function formatModelSelectionEffort(
 export function formatSubagentEffort(input: {
   readonly modelSlug: string | null;
   readonly modelSelection: ModelSelection | undefined;
-  readonly provider: Pick<ServerProvider, "driver" | "models"> | undefined;
+  readonly provider: Pick<ServerProvider, "driver" | "models"> | null | undefined;
+  readonly reportedSelection?: ModelSelection | null | undefined;
 }): string | null {
-  const { modelSlug, modelSelection: selection, provider } = input;
+  const { modelSlug, modelSelection: selection, provider, reportedSelection: reported } = input;
   if (!provider || !selection || !modelSlug) return null;
-  const selectionSlug =
-    resolveSelectableModel(provider.driver, selection.model, provider.models) ??
-    selection.model.trim();
-  if (selectionSlug !== modelSlug) return null;
+  const slugOf = ({ model }: ModelSelection) =>
+    resolveSelectableModel(provider.driver, model, provider.models) ?? model.trim();
+  if (slugOf(selection) !== modelSlug) return null;
   if (provider.models.some((model) => model.slug === modelSlug)) {
-    return formatModelSelectionEffort({ ...selection, model: modelSlug }, provider.models);
+    return formatModelSelectionEffort(
+      { ...selection, model: modelSlug },
+      provider.models,
+      reported ? { ...reported, model: slugOf(reported) } : null,
+    );
   }
   return formatSelectedEffort(selection);
 }

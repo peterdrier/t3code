@@ -4,15 +4,16 @@ import {
   type ProviderSubagentStatus,
 } from "@t3tools/client-runtime/state/thread-execution";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import { isOrchestrationV2WorkActive } from "@t3tools/contracts/orchestrationV2";
 import { T, useGT, useMessages } from "gt-react";
 import { ArrowUpLeftIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { tickTextContent } from "~/lib/tickTextContent";
-import type { ProviderInstanceEntry } from "../../providerInstances";
+import { useModelLabel } from "~/state/modelLabel";
 import { Button } from "../ui/button";
-import { ModelLabel } from "./ModelLabel";
+import { ModelLabelView } from "./ModelLabel";
 import {
   ReadOnlyComposerBar,
   ReadOnlyComposerLead,
@@ -20,11 +21,10 @@ import {
 } from "./ReadOnlyComposerBar";
 
 export function ProviderSubagentBar(props: {
-  readonly provider: ProviderInstanceEntry | null;
-  readonly accounts: ReadonlyArray<ProviderInstanceEntry>;
-  readonly modelLabel: string;
-  readonly effortLabel: string | null;
   readonly environmentId: EnvironmentId;
+  readonly cwd: string | null;
+  readonly modelSelection: ModelSelection;
+  readonly reportedModelSelection: ModelSelection | null;
   readonly status: ProviderSubagentStatus | null;
   readonly onOpenParent: (() => void) | null;
   readonly actions?: ReactNode;
@@ -33,8 +33,13 @@ export function ProviderSubagentBar(props: {
   const gt = useGT();
   const messages = useMessages();
   const live = status !== null && isOrchestrationV2WorkActive(status.status);
-  const modelDescription =
-    props.effortLabel === null ? props.modelLabel : `${props.modelLabel}, ${props.effortLabel}`;
+  const { account, name, effort } = useModelLabel({
+    environmentId,
+    cwd: props.cwd,
+    selection: props.modelSelection,
+    reportedSelection: props.reportedModelSelection,
+  });
+  const modelDescription = [name, effort].filter(Boolean).join(", ");
   const announcement = formatProviderSubagentStatus(
     status === null ? null : { ...status, startedAt: null },
     0,
@@ -64,14 +69,9 @@ export function ProviderSubagentBar(props: {
       }
     >
       <ReadOnlyComposerLead>
-        <ModelLabel
-          className="gap-2"
-          provider={props.provider}
-          accounts={props.accounts}
-          effort={props.effortLabel}
-        >
-          {props.modelLabel}
-        </ModelLabel>
+        <ModelLabelView className="gap-2" account={account} effort={effort}>
+          {name}
+        </ModelLabelView>
       </ReadOnlyComposerLead>
       <ReadOnlyComposerStatus
         ref={tickTextContent(

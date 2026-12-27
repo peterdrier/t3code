@@ -1,27 +1,47 @@
-import {
-  resolveProviderInstanceInitials,
-  shouldShowInstanceBadge,
-} from "@t3tools/client-runtime/state/provider-instance-display";
 import type { ComponentProps, ReactNode } from "react";
 
 import { cn } from "~/lib/utils";
-import type { ProviderInstanceEntry } from "../../providerInstances";
+import { useModelLabel, type ModelLabelAccount, type ModelLabelTarget } from "~/state/modelLabel";
 import { ProviderInstanceIcon } from "./ProviderInstanceIcon";
 
-type ModelLabelProvider = Pick<
-  ProviderInstanceEntry,
-  "driverKind" | "displayName" | "accentColor" | "acpRegistryAgentId" | "acpRegistryIconUrl"
-> &
-  Partial<Pick<ProviderInstanceEntry, "instanceId">>;
+type ModelLabelViewProps = ComponentProps<"span"> & {
+  /** "badge" puts the account's initials on the logo; "card" fades the logo and names the account. */
+  mode?: "badge" | "card";
+  /** The badge logo: 16px, or 14px when compact. */
+  size?: "default" | "compact";
+  account: ModelLabelAccount | null;
+  /** Replaces the provider's logo. */
+  logo?: ReactNode;
+  logoClassName?: string | undefined;
+  indicatorBackground?: string;
+  /** Plain text takes the label's style, as the model does; an element keeps its own. */
+  effort?: ReactNode;
+};
 
-type ModelLabelAccount = ModelLabelProvider & Pick<ProviderInstanceEntry, "instanceId" | "enabled">;
-
-/** Which model something runs on: the provider's logo, the model, then its effort. */
+/**
+ * Which model something runs on, by its environment and selection. Shows nothing when the
+ * environment doesn't have the account.
+ */
 export function ModelLabel({
+  environmentId,
+  selection,
+  cwd,
+  ...view
+}: ModelLabelTarget & Omit<ModelLabelViewProps, "account" | "children" | "effort">) {
+  const { account, name } = useModelLabel({ environmentId, selection, cwd });
+  if (account === null || name === null) return null;
+  return (
+    <ModelLabelView account={account} {...view}>
+      {name}
+    </ModelLabelView>
+  );
+}
+
+/** The provider's logo, the model, then its effort, for callers that already have them. */
+export function ModelLabelView({
   mode = "badge",
   size = "default",
-  provider,
-  accounts,
+  account,
   logo,
   logoClassName,
   indicatorBackground,
@@ -29,51 +49,33 @@ export function ModelLabel({
   className,
   children,
   ...props
-}: ComponentProps<"span"> & {
-  /** "badge" puts the account's initials on the logo; "card" fades the logo and names the account. */
-  mode?: "badge" | "card";
-  /** The badge logo: 16px, or 14px when compact. */
-  size?: "default" | "compact";
-  provider: ModelLabelProvider | null;
-  /** Every account it could be; the label says which one when the logo alone can't. */
-  accounts?: ReadonlyArray<ModelLabelAccount>;
-  /** Replaces the provider's logo. */
-  logo?: ReactNode;
-  logoClassName?: string | undefined;
-  indicatorBackground?: string;
-  /** Plain text takes the label's style, as the model does; an element keeps its own. */
-  effort?: ReactNode;
-}) {
+}: ModelLabelViewProps) {
   const card = mode === "card";
-  const known = accounts?.find((candidate) => candidate.instanceId === provider?.instanceId);
-  const account = known && accounts && shouldShowInstanceBadge(known, accounts) ? known : null;
+  const badge = account?.badge ?? null;
   return (
     <span
       className={cn("inline-flex min-w-0 items-center", card ? "gap-2" : "gap-1.5", className)}
       {...props}
     >
       {logo ??
-        (provider ? (
+        (account ? (
           <ProviderInstanceIcon
-            driverKind={provider.driverKind}
-            displayName={provider.displayName}
-            accentColor={provider.accentColor}
-            acpRegistryAgentId={provider.acpRegistryAgentId}
-            acpRegistryIconUrl={provider.acpRegistryIconUrl}
+            driverKind={account.driverKind}
+            displayName={account.displayName}
+            accentColor={account.accentColor}
+            acpRegistryAgentId={account.acpRegistryAgentId}
+            acpRegistryIconUrl={account.acpRegistryIconUrl}
             {...(indicatorBackground ? { indicatorBackground } : {})}
             {...(card
               ? {
-                  showBadge: account?.accentColor !== undefined,
+                  showBadge: badge !== null && account.accentColor !== undefined,
                   badgeContent: "none",
                   badgeClassName: "h-2 min-w-2 px-0",
                   iconClassName: cn("size-3 shrink-0 opacity-60", logoClassName),
                 }
               : {
-                  showBadge: account !== null,
-                  badgeText:
-                    account && accounts
-                      ? resolveProviderInstanceInitials(account, accounts)
-                      : undefined,
+                  showBadge: badge !== null,
+                  badgeText: badge ?? undefined,
                   size: "compact",
                   // A control's -mx-0.5 on SVGs would let the badge cover more of the logo.
                   iconClassName: cn("mx-0!", size === "default" && "size-4", logoClassName),
@@ -83,8 +85,8 @@ export function ModelLabel({
         ) : null)}
       {card ? (
         <span className="min-w-0 truncate text-foreground/75">
-          {children}
-          {account ? (
+          <bdi>{children}</bdi>
+          {account && badge !== null ? (
             <>
               {" · "}
               <bdi>{account.displayName}</bdi>

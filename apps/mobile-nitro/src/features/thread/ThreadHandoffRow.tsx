@@ -6,7 +6,7 @@ import {
   resolveModelSwitchLabel,
   type HandoffEndpoints,
 } from "@t3tools/client-runtime/handoff";
-import { resolveModelShortName } from "@t3tools/client-runtime/provider-clients";
+import { resolveModelLabel } from "@t3tools/client-runtime/model-label";
 import {
   normalizeProviderAccentColor,
   resolveProviderInstanceDisplayName,
@@ -305,11 +305,8 @@ function HandoffEndpoint(props: {
 }) {
   const theme = useTheme();
   const provider = props.providers.find((candidate) => candidate.instanceId === props.instanceId);
-  const model = provider?.models.find((candidate) => candidate.slug === props.model);
   const label =
-    (model ? resolveModelShortName(model, provider?.driver) : undefined) ??
-    model?.name ??
-    props.model ??
+    resolveModelLabel(provider, props.model)?.name ??
     (provider ? resolveProviderInstanceDisplayName(provider) : props.instanceId);
   const showBadge = provider !== undefined && shouldShowInstanceBadge(provider, props.providers);
   return (

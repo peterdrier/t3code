@@ -69,7 +69,6 @@ function WorkflowMemberRow({
   member,
   providerInstanceId,
   provider,
-  providers,
   providerEntries,
   driver,
   onOpen,
@@ -78,7 +77,6 @@ function WorkflowMemberRow({
   member: RuntimeSubagent;
   providerInstanceId: ProviderInstanceId;
   provider: ServerProvider | undefined;
-  providers: ReadonlyArray<ServerProvider> | undefined;
   providerEntries: ReadonlyArray<ProviderInstanceEntry>;
   driver: ProviderDriverKind | undefined;
   onOpen: (threadId: string, intent: SideThreadOpenIntent) => void;
@@ -119,13 +117,12 @@ function WorkflowMemberRow({
         </TooltipTrigger>
         <ThreadHoverCardPopup side="left">
           <SubagentTooltipContent
+            environmentId={environmentId}
             title={member.title}
             model={member.model}
             providerInstanceId={providerInstanceId}
             origin="provider_native"
             modelSelection={workflowMemberModelSelection(member, providerInstanceId)}
-            provider={provider}
-            providers={providers}
             driver={driver}
             elapsed={<WorkflowMemberElapsed environmentId={environmentId} member={member} />}
             status={member.status}
@@ -144,7 +141,6 @@ export function ThreadLineageWorkflowRow({
   header,
   providerInstanceId,
   provider,
-  providers,
   providerEntries,
   driver,
   onOpenThread,
@@ -157,7 +153,6 @@ export function ThreadLineageWorkflowRow({
   readonly header: ReactNode;
   readonly providerInstanceId: ProviderInstanceId;
   readonly provider: ServerProvider | undefined;
-  readonly providers: ReadonlyArray<ServerProvider> | undefined;
   readonly providerEntries: ReadonlyArray<ProviderInstanceEntry>;
   readonly driver: ProviderDriverKind | undefined;
   readonly onOpenThread: (threadId: string, intent: SideThreadOpenIntent) => void;
@@ -272,7 +267,6 @@ export function ThreadLineageWorkflowRow({
                         member={member}
                         providerInstanceId={providerInstanceId}
                         provider={provider}
-                        providers={providers}
                         providerEntries={providerEntries}
                         driver={driver}
                         onOpen={onOpenThread}
@@ -290,7 +284,6 @@ export function ThreadLineageWorkflowRow({
               member={member}
               providerInstanceId={providerInstanceId}
               provider={provider}
-              providers={providers}
               providerEntries={providerEntries}
               driver={driver}
               onOpen={onOpenThread}

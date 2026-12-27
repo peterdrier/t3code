@@ -51,7 +51,7 @@ import { GuestMessageName, guestBubbleClassName } from "../chat/guestMessageStyl
 import type { MessagesTimelineHistoryControls } from "../chat/MessagesTimeline";
 import { ReadOnlyThreadTimeline } from "../chat/ReadOnlyThreadTimeline";
 import { OwnerMessageAuthorContext } from "../chat/TimelineRowParts";
-import { ModelLabel } from "../chat/ModelLabel";
+import { ModelLabelView } from "../chat/ModelLabel";
 import { getDisplayModelName, getTriggerDisplayModelName } from "../chat/providerIconUtils";
 import type { TimelineRow } from "../chat/timelineRowContext";
 import { GuestHtmlRender } from "./GuestHtmlRender";
@@ -576,8 +576,8 @@ function UnplacedGuestMessage({
 
 /** The thread's model, labeled as the owner's composer labels it, with no way to change it. */
 function GuestModelLabel({ model }: { readonly model: GuestThreadModel }) {
-  const label = getTriggerDisplayModelName({ slug: model.name, ...model }, model.driver);
-  const fullLabel = getDisplayModelName({ slug: model.name, ...model });
+  const label = getTriggerDisplayModelName(model, model.driver);
+  const fullLabel = getDisplayModelName(model);
   const gt = useGT();
   return (
     <ComposerControl
@@ -585,11 +585,13 @@ function GuestModelLabel({ model }: { readonly model: GuestThreadModel }) {
       aria-label={gt`Model: ${{ model: fullLabel }}`}
       className="pointer-events-none min-w-0 shrink"
     >
-      <ModelLabel provider={model.driver && { driverKind: model.driver, displayName: label }}>
+      <ModelLabelView
+        account={model.driver ? { driverKind: model.driver, displayName: label } : null}
+      >
         <span className="min-w-0 truncate" data-chat-provider-model-picker-label="true">
           {label}
         </span>
-      </ModelLabel>
+      </ModelLabelView>
     </ComposerControl>
   );
 }

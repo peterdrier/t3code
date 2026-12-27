@@ -286,6 +286,7 @@
     "./pull-request-query": "./src/pullRequestQuery.ts",
     "./pull-request-list": "./src/pullRequestList.ts",
     "./model-traits": "./src/modelTraits.ts",
+    "./model-label": "./src/modelLabel.ts",
     "./pull-request-reviewers": "./src/pullRequestReviewers.ts",
     "./checkout-branch": "./src/checkoutBranch.ts",
     "./issue-links": "./src/issueLinks.ts",

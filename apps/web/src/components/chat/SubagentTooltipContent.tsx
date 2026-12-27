@@ -1,3 +1,4 @@
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { OrchestrationProjectShell } from "@t3tools/contracts/orchestrationProject";
 import type {
   OrchestrationV2ThreadShell,
@@ -5,13 +6,11 @@ import type {
   OrchestrationV2Subagent,
 } from "@t3tools/contracts/orchestrationV2";
 import type { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import type { ServerProvider } from "@t3tools/contracts/server";
 import {
-  resolveSubagentMetadata,
+  resolveSubagentWorkspace,
   subagentCardPreview,
 } from "@t3tools/client-runtime/state/subagent-display";
 import { formatSelectedEffort } from "@t3tools/client-runtime/state/thread-execution";
-import { resolveSelectableModel } from "@t3tools/shared/model";
 import { getTraitsSpeedDisplay, TraitsSpeedIcon } from "./TraitsSpeed";
 import { useGT, useMessages } from "gt-react";
 import type { ReactNode } from "react";
@@ -26,18 +25,17 @@ import {
 } from "lucide-react";
 import { ThreadHoverCard } from "../ThreadHoverCard";
 import { MiddleTruncate } from "../ui/middle-truncate";
-import { ModelLabel } from "./ModelLabel";
+import { ModelLabelView } from "./ModelLabel";
 import { cn } from "~/lib/utils";
-import { deriveProviderInstanceEntries } from "../../providerInstances";
+import { useModelLabel } from "~/state/modelLabel";
 
 export function SubagentTooltipContent(props: {
+  environmentId: EnvironmentId;
   title: string;
   model: string | null;
   providerInstanceId: ProviderInstanceId;
   origin: OrchestrationV2Subagent["origin"];
   modelSelection?: OrchestrationV2Subagent["modelSelection"];
-  provider?: ServerProvider | undefined;
-  providers?: ReadonlyArray<ServerProvider> | undefined;
   driver?: ProviderDriverKind | undefined;
   elapsed?: ReactNode;
   parentThread?: Pick<OrchestrationV2ThreadShell, "projectId" | "worktreePath"> | undefined;
@@ -55,77 +53,70 @@ export function SubagentTooltipContent(props: {
   const childSelection =
     props.modelSelection ??
     (props.origin === "app_owned" ? props.childThread?.modelSelection : undefined);
-  const {
-    modelLabel,
-    modelSlug,
-    workspace: metadata,
-  } = resolveSubagentMetadata(
-    {
-      ...props,
-      modelSelection: props.model?.trim() ? props.modelSelection : childSelection,
+  const { providerInstanceId } = props;
+  const label = useModelLabel({
+    environmentId: props.environmentId,
+    selection: {
+      instanceId: providerInstanceId,
+      model: (props.model?.trim() ? props.modelSelection : childSelection)?.model ?? "",
     },
-    messages,
+    reportedModel: props.model,
+  });
+  const selected = useModelLabel(
+    childSelection
+      ? {
+          environmentId: props.environmentId,
+          selection: { instanceId: providerInstanceId, model: childSelection.model },
+        }
+      : null,
   );
+  const metadata = resolveSubagentWorkspace(props, messages);
   const hasProjectRow =
     props.parentThread !== undefined &&
     props.childProject !== undefined &&
     props.childProject.id !== props.parentThread.projectId;
   const preview = subagentCardPreview(props);
-  const providerModel = props.provider?.models.find((candidate) => candidate.slug === modelSlug);
-  const childModel = props.provider
-    ? (resolveSelectableModel(
-        props.provider.driver,
-        childSelection?.model,
-        props.provider.models,
-      ) ?? childSelection?.model.trim())
-    : childSelection?.model.trim();
-  const provider = props.provider;
+  const descriptors = label.catalogModel?.capabilities?.optionDescriptors;
   const matchingSelection =
-    childModel === modelSlug && childSelection?.instanceId === props.providerInstanceId
+    childSelection?.instanceId === providerInstanceId && selected?.slug === label.slug
       ? childSelection
       : undefined;
-  const effort = formatSelectedEffort(
-    matchingSelection,
-    providerModel?.capabilities?.optionDescriptors,
-  );
-  const speed = provider
-    ? providerModel?.capabilities?.optionDescriptors
-        ?.map((descriptor) => {
-          const saved = matchingSelection?.options?.find((option) => option.id === descriptor.id);
-          if (
-            descriptor.id === "fastMode" &&
-            descriptor.type === "boolean" &&
-            typeof saved?.value === "boolean"
-          ) {
-            return getTraitsSpeedDisplay(
-              {
-                ...descriptor,
-                currentValue: saved.value,
-              },
-              messages,
-            );
-          }
-          if (
-            descriptor.id === "serviceTier" &&
-            descriptor.type === "select" &&
-            typeof saved?.value === "string" &&
-            descriptor.options.some((option) => option.id === saved.value)
-          ) {
-            return getTraitsSpeedDisplay(
-              {
-                ...descriptor,
-                currentValue: saved.value,
-              },
-              messages,
-            );
-          }
-          return null;
-        })
-        .find(Boolean)
-    : undefined;
-  const driver = props.provider?.driver ?? props.driver;
-  const entries = deriveProviderInstanceEntries(props.providers ?? []);
-  const entry = entries.find((candidate) => candidate.instanceId === props.provider?.instanceId);
+  const effort = formatSelectedEffort(matchingSelection, descriptors);
+  const speed = descriptors
+    ?.map((descriptor) => {
+      const saved = matchingSelection?.options?.find((option) => option.id === descriptor.id);
+      if (
+        descriptor.id === "fastMode" &&
+        descriptor.type === "boolean" &&
+        typeof saved?.value === "boolean"
+      ) {
+        return getTraitsSpeedDisplay(
+          {
+            ...descriptor,
+            currentValue: saved.value,
+          },
+          messages,
+        );
+      }
+      if (
+        descriptor.id === "serviceTier" &&
+        descriptor.type === "select" &&
+        typeof saved?.value === "string" &&
+        descriptor.options.some((option) => option.id === saved.value)
+      ) {
+        return getTraitsSpeedDisplay(
+          {
+            ...descriptor,
+            currentValue: saved.value,
+          },
+          messages,
+        );
+      }
+      return null;
+    })
+    .find(Boolean);
+  const { driver } = props;
+  const account = label.account ?? (driver ? { driverKind: driver, displayName: driver } : null);
   const working = ["running", "in_progress", "pending", "waiting"].includes(props.status);
   const failed = ["failed", "error"].includes(props.status);
   const StatusIcon = working
@@ -137,34 +128,28 @@ export function SubagentTooltipContent(props: {
         : CircleDashedIcon;
   return (
     <ThreadHoverCard title={props.title}>
-      <ModelLabel
+      <ModelLabelView
         mode="card"
-        provider={
-          entry ??
-          (driver
-            ? {
-                driverKind: driver,
-                displayName: props.provider?.displayName ?? driver,
-                acpRegistryIconUrl: props.provider?.iconUrl,
-              }
-            : null)
-        }
-        accounts={entries}
-        logo={driver ? undefined : <BotIcon className="size-3 shrink-0" />}
+        account={account}
+        logo={account ? undefined : <BotIcon className="size-3 shrink-0" />}
         effort={
           effort || speed?.speedIcon ? (
             <span className="-ms-1 inline-flex shrink-0 items-center gap-1 text-foreground/75">
               {effort ? " · " : null}
-              {speed?.speedIcon && provider ? (
-                <TraitsSpeedIcon provider={provider.driver} speedIcon={speed.speedIcon} size="xs" />
+              {speed?.speedIcon && account ? (
+                <TraitsSpeedIcon
+                  provider={account.driverKind}
+                  speedIcon={speed.speedIcon}
+                  size="xs"
+                />
               ) : null}
               {effort}
             </span>
           ) : null
         }
       >
-        {modelLabel}
-      </ModelLabel>
+        {label.name ?? gt`Not reported`}
+      </ModelLabelView>
       <div className="flex min-w-0 items-center justify-between gap-4">
         <span
           className={cn(

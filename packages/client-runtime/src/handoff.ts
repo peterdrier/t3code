@@ -12,8 +12,8 @@ import {
   getProviderOptionCurrentValue,
 } from "@t3tools/shared/model";
 
+import { resolveModelLabel } from "./modelLabel.ts";
 import { isReasoningSelect } from "./modelTraits.ts";
-import { resolveModelShortName } from "./providerClients.ts";
 import type { ThreadStructure } from "./state/models.ts";
 import { REASONING_EFFORT_OPTION_IDS } from "./state/threadExecution.ts";
 
@@ -120,9 +120,16 @@ export interface ModelSwitchChange {
  * effort. The composer omits an untouched effort, so an unset effort reads as the model's default.
  */
 export function resolveModelSwitchChange(
-  { from, to }: OrchestrationV2ModelSwitch,
+  modelSwitch: OrchestrationV2ModelSwitch,
   providers: ReadonlyArray<ServerProvider>,
 ): ModelSwitchChange | null {
+  // An alias and the model it stands for are the same model.
+  const listed = (selection: ModelSelection) => ({
+    ...selection,
+    model: modelLabelOf(selection, providers)?.slug ?? selection.model,
+  });
+  const from = listed(modelSwitch.from);
+  const to = listed(modelSwitch.to);
   const modelsOf = (selection: ModelSelection) =>
     providers.find((provider) => provider.instanceId === selection.instanceId)?.models;
   const fromEffort = resolveEffort(from, modelsOf(from));
@@ -142,21 +149,21 @@ export function resolveModelSwitchChange(
 export function resolveModelSwitchLabel(
   modelSwitch: OrchestrationV2ModelSwitch,
   providers: ReadonlyArray<ServerProvider>,
-  displayModelName: (model: ServerProviderModel, provider: ServerProvider | undefined) => string = (
-    model,
-    provider,
-  ) => resolveModelShortName(model, provider?.driver) ?? model.name,
 ): string | null {
   const change = resolveModelSwitchChange(modelSwitch, providers);
   if (change === null) return null;
-  const nameOf = (selection: ModelSelection) => {
-    const provider = providers.find((candidate) => candidate.instanceId === selection.instanceId);
-    const model = provider?.models.find((candidate) => candidate.slug === selection.model);
-    return model ? displayModelName(model, provider) : selection.model;
-  };
+  const nameOf = (selection: ModelSelection) =>
+    modelLabelOf(selection, providers)?.name ?? selection.model;
   const describe = (selection: ModelSelection, effort: string | undefined) =>
     [change.modelChanged ? nameOf(selection) : null, effort].filter(Boolean).join(" ");
   return `${describe(modelSwitch.from, change.effort?.from)} → ${describe(modelSwitch.to, change.effort?.to)}`;
+}
+
+function modelLabelOf(selection: ModelSelection, providers: ReadonlyArray<ServerProvider>) {
+  return resolveModelLabel(
+    providers.find((candidate) => candidate.instanceId === selection.instanceId),
+    selection.model,
+  );
 }
 
 /** The composer's reasoning control for the model; stated values only when the catalog lacks it. */

@@ -66,16 +66,14 @@ import { Spinner } from "../ui/spinner";
 import { Tooltip, TooltipTrigger } from "../ui/tooltip";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import {
-  applyProviderInstanceSettings,
   brandProviderInstanceEntries,
   deriveProviderInstanceEntries,
   hasInstanceBadge,
   shouldShowInstanceBadge,
-  type ProviderInstanceEntry,
 } from "../../providerInstances";
+import { useModelLabel } from "../../state/modelLabel";
 import { formatShortTimestamp } from "../../timestampFormat";
-import { getTriggerDisplayModelName } from "./providerIconUtils";
-import { ModelLabel } from "./ModelLabel";
+import { ModelLabelView } from "./ModelLabel";
 import { ProviderInstanceIcon, providerTextColor } from "./ProviderInstanceIcon";
 import { cn } from "~/lib/utils";
 import { ThreadNameLink } from "./ThreadNameLink";
@@ -142,7 +140,7 @@ export function V2LifecycleRow(props: {
   }
   if (item.type === "handoff") {
     return (
-      <EnvironmentHandoffRow
+      <HandoffRow
         environmentId={props.environmentId}
         endpoints={resolveHandoffEndpoints(item, props.runs)}
         failed={item.status === "failed"}
@@ -759,10 +757,6 @@ function SubagentTimelineTooltip(
   },
 ) {
   const environmentId = props.parentRef.environmentId;
-  // Read providers only in the open popup to avoid per-row subscriptions.
-  const providers = useAtomValue(
-    providersIgnoringCheckedAtAtom(props.remote?.environmentId ?? environmentId),
-  );
   const parent = useThreadShell(props.parentRef)?.source;
   const childRef = props.threadId
     ? scopeThreadRef(environmentId, props.threadId)
@@ -782,13 +776,12 @@ function SubagentTimelineTooltip(
   );
   return (
     <SubagentTooltipContent
+      environmentId={props.remote?.environmentId ?? environmentId}
       title={formatSubagentDisplayTitle(child?.title ?? props.title)}
       model={props.model}
       providerInstanceId={providerInstanceId}
       origin={props.origin}
       modelSelection={modelSelection}
-      provider={providers.find((provider) => provider.instanceId === providerInstanceId)}
-      providers={providers}
       driver={props.remote === undefined ? props.driver : undefined}
       elapsed={props.elapsed}
       status={props.status}
@@ -800,18 +793,6 @@ function SubagentTimelineTooltip(
       childProject={childProject ?? undefined}
     />
   );
-}
-
-function EnvironmentHandoffRow({
-  environmentId,
-  ...props
-}: {
-  readonly environmentId: EnvironmentId;
-  readonly endpoints: HandoffEndpoints;
-  readonly failed: boolean;
-}) {
-  const providers = useAtomValue(providersIgnoringCheckedAtAtom(environmentId));
-  return <HandoffRow {...props} environmentId={environmentId} providers={providers} />;
 }
 
 /** Marks where `/clear` or an automation started a new provider session in this thread. */
@@ -831,9 +812,7 @@ export function useModelSwitchNote(
     modelSwitch ? providersIgnoringCheckedAtAtom(environmentId) : noSwitchProviders,
   );
   if (!modelSwitch) return null;
-  const label = resolveModelSwitchLabel(modelSwitch, providers, (model, provider) =>
-    getTriggerDisplayModelName(model, provider?.driver),
-  );
+  const label = resolveModelSwitchLabel(modelSwitch, providers);
   if (label === null) return null;
   return (
     <span className="min-w-0 text-end text-xs text-muted-foreground wrap-break-word">{label}</span>
@@ -853,16 +832,14 @@ export function PendingMergeBackRow() {
 
 export function HandoffRow(props: {
   readonly environmentId: EnvironmentId;
+  readonly cwd?: string | null;
   readonly endpoints: HandoffEndpoints;
-  readonly providers: ReadonlyArray<ServerProvider>;
   readonly pending?: boolean;
   readonly failed?: boolean;
 }) {
   const gt = useGT();
   const { from: fromEndpoints, to } = props.endpoints;
-  const settings = useAtomValue(serverEnvironment.settingsValueAtom(props.environmentId));
-  const derived = deriveProviderInstanceEntries(props.providers);
-  const entries = settings ? applyProviderInstanceSettings(derived, settings, null) : derived;
+  const { environmentId, cwd } = props;
   return (
     <TimelineSystemDivider
       label={props.pending ? gt`Context handoff pending` : gt`Context handoff`}
@@ -876,11 +853,7 @@ export function HandoffRow(props: {
               key={`${endpoint.instanceId}:${endpoint.model ?? ""}`}
               className="inline-flex min-w-0 items-center"
             >
-              <HandoffEndpoint
-                entries={entries}
-                instanceId={endpoint.instanceId}
-                model={endpoint.model}
-              />
+              <HandoffEndpoint environmentId={environmentId} cwd={cwd} {...endpoint} />
               {index < fromEndpoints.length - 1 ? (
                 <span aria-hidden="true" className="ml-0.5">
                   ,
@@ -892,7 +865,7 @@ export function HandoffRow(props: {
             {fromEndpoints.length > 0 ? (
               <ArrowRightIcon aria-hidden="true" className="size-3 shrink-0" />
             ) : null}
-            <HandoffEndpoint entries={entries} instanceId={to.instanceId} model={to.model} />
+            <HandoffEndpoint environmentId={environmentId} cwd={cwd} {...to} />
           </span>
         </span>
       }
@@ -901,36 +874,31 @@ export function HandoffRow(props: {
 }
 
 function HandoffEndpoint(props: {
-  readonly entries: ReadonlyArray<ProviderInstanceEntry>;
+  readonly environmentId: EnvironmentId;
+  readonly cwd: string | null | undefined;
   readonly instanceId: ProviderInstanceId;
   readonly model?: string | undefined;
 }) {
-  const entry = props.entries.find((candidate) => candidate.instanceId === props.instanceId);
-  const model = props.model?.trim();
-  const providerModel =
-    model === undefined || model.length === 0
-      ? undefined
-      : entry?.models.find((candidate) => candidate.slug === model);
-  const label =
-    providerModel !== undefined
-      ? getTriggerDisplayModelName(providerModel, entry?.driverKind)
-      : model !== undefined && model.length > 0
-        ? model
-        : (entry?.displayName ?? props.instanceId);
-  const provider = entry ?? {
-    driverKind: ProviderDriverKind.make(props.instanceId),
-    displayName: props.instanceId,
+  const { instanceId } = props;
+  const details = useModelLabel({
+    environmentId: props.environmentId,
+    cwd: props.cwd,
+    selection: { instanceId, model: props.model ?? "" },
+  });
+  const account = details.account ?? {
+    driverKind: ProviderDriverKind.make(instanceId),
+    displayName: instanceId,
   };
-  const labelColor = providerTextColor(provider.driverKind);
+  const label = details.name ?? account.displayName;
+  const labelColor = providerTextColor(account.driverKind);
   return (
     <SharedTooltipTrigger
       render={
-        <ModelLabel
+        <ModelLabelView
           tabIndex={0}
           className="rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
           size="compact"
-          provider={provider}
-          accounts={props.entries}
+          account={account}
           indicatorBackground="var(--background)"
         >
           <span
@@ -939,11 +907,11 @@ function HandoffEndpoint(props: {
           >
             {label}
           </span>
-        </ModelLabel>
+        </ModelLabelView>
       }
       label={
         <>
-          {provider.displayName} · {label}
+          {account.displayName} · {label}
         </>
       }
     />

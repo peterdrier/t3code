@@ -102,10 +102,10 @@ import {
 } from "@t3tools/client-runtime/state/thread-execution";
 import { resolveSubagentPillSegment } from "@t3tools/client-runtime/state/thread-subagents";
 import {
-  formatModelSelectionEffort,
+  formatSubagentEffort,
   type ProviderSubagentStatus,
 } from "@t3tools/client-runtime/state/thread-execution";
-import { formatModelSlugName, resolveSelectableModel } from "@t3tools/shared/model";
+import { resolveModelLabel } from "@t3tools/client-runtime/model-label";
 import { getQueuedRunEdit, type QueuedRunEdit } from "../../state/queued-run-edit";
 import type { FollowUpBehavior } from "../../lib/followUpBehavior";
 import type { ActiveTurnComposerAction } from "@t3tools/client-runtime/state/composer-dispatch";
@@ -1542,15 +1542,9 @@ function ThreadDetailBody(
   const providerSubagentProvider = props.serverConfig?.providers.find(
     (provider) => provider.instanceId === props.selectedThread.modelSelection.instanceId,
   );
-  const providerSubagentModelSlug = providerSubagentProvider
-    ? resolveSelectableModel(
-        providerSubagentProvider.driver,
-        props.selectedThread.modelSelection.model,
-        providerSubagentProvider.models,
-      )
-    : null;
-  const providerSubagentCatalogModel = providerSubagentProvider?.models.find(
-    (model) => model.slug === providerSubagentModelSlug,
+  const providerSubagentModel = resolveModelLabel(
+    providerSubagentProvider,
+    props.selectedThread.modelSelection.model,
   );
   const workspaceContentWidth = useWorkspaceContentWidth();
   // Clearing animated width can retain the unfolded width after Android resumes folded.
@@ -2291,15 +2285,13 @@ function ThreadDetailBody(
                     >
                       <ProviderSubagentBar
                         provider={providerSubagentProvider ?? null}
-                        modelLabel={
-                          providerSubagentCatalogModel?.name ??
-                          formatModelSlugName(props.selectedThread.modelSelection.model)
-                        }
-                        effortLabel={formatModelSelectionEffort(
-                          props.selectedThread.modelSelection,
-                          providerSubagentProvider?.models,
-                          reportedModelSelection,
-                        )}
+                        modelLabel={providerSubagentModel?.name ?? ""}
+                        effortLabel={formatSubagentEffort({
+                          modelSlug: providerSubagentModel?.slug ?? null,
+                          modelSelection: props.selectedThread.modelSelection,
+                          provider: providerSubagentProvider,
+                          reportedSelection: reportedModelSelection,
+                        })}
                         environmentId={props.environmentId}
                         status={props.providerSubagentStatus ?? null}
                         inspect={

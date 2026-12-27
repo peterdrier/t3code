@@ -5,10 +5,9 @@ import type {
   OrchestrationV2ThreadShell,
 } from "@t3tools/contracts/orchestrationV2";
 import type { ServerProvider } from "@t3tools/contracts/server";
-import { formatModelSlugName, resolveSelectableModel } from "@t3tools/shared/model";
 import { fileDisplayName } from "@t3tools/shared/path";
 import { graphemeCutIndex, trimCutPrefix } from "@t3tools/shared/String";
-import { resolveModelShortName } from "../providerClients.ts";
+import { resolveModelLabel } from "../modelLabel.ts";
 import { isTerminalSubagentStatus } from "./subagentRuntime.ts";
 import { mSource, msg, plural, part } from "gt-i18n";
 import type { M } from "gt-i18n";
@@ -80,58 +79,46 @@ export function formatSubagentDisplayTitle(title: string): string {
   return name.replace(/(^|\s)\S/gu, (letter) => letter.toUpperCase()) || displayTitle;
 }
 
+interface SubagentWorkspaceInput {
+  readonly parentThread?:
+    | Pick<OrchestrationV2ThreadShell, "projectId" | "worktreePath">
+    | null
+    | undefined;
+  readonly childThread?:
+    | Pick<OrchestrationV2ThreadShell, "branch" | "worktreePath">
+    | null
+    | undefined;
+  readonly parentProject?: Pick<OrchestrationProjectShell, "workspaceRoot"> | null | undefined;
+  readonly childProject?:
+    | Pick<OrchestrationProjectShell, "id" | "title" | "workspaceRoot">
+    | null
+    | undefined;
+}
+
 export function resolveSubagentMetadata(
-  input: {
+  input: SubagentWorkspaceInput & {
     readonly model: string | null;
     readonly modelSelection?: Pick<ModelSelection, "model"> | undefined;
     readonly provider?: Pick<ServerProvider, "driver" | "models"> | null | undefined;
-    readonly parentThread?:
-      | Pick<OrchestrationV2ThreadShell, "projectId" | "worktreePath">
-      | null
-      | undefined;
-    readonly childThread?:
-      | Pick<OrchestrationV2ThreadShell, "branch" | "worktreePath">
-      | null
-      | undefined;
-    readonly parentProject?: Pick<OrchestrationProjectShell, "workspaceRoot"> | null | undefined;
-    readonly childProject?:
-      | Pick<OrchestrationProjectShell, "id" | "title" | "workspaceRoot">
-      | null
-      | undefined;
   },
   resolve: M = mSource,
 ) {
-  const model = input.model?.trim() || input.modelSelection?.model.trim();
-  // A reported ID outside the catalog (e.g. one encoding the effort) can still have a catalog selection.
-  const slug = input.provider
-    ? (resolveSelectableModel(input.provider.driver, model, input.provider.models) ??
-      resolveSelectableModel(
-        input.provider.driver,
-        input.modelSelection?.model,
-        input.provider.models,
-      ))
-    : model;
-  const catalogModel = input.provider?.models.find((candidate) => candidate.slug === slug);
-  const reportedLabel = catalogModel
-    ? (resolveModelShortName(catalogModel, input.provider?.driver) ?? catalogModel.name)
-    : model
-      ? formatModelSlugName(model)
-      : resolve(msg("Not reported"));
-  const qualifier = catalogModel?.subProvider?.trim();
-  const modelLabel = qualifier
-    ? reportedLabel
-        .replace(
-          new RegExp(
-            `^${qualifier.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?:\\s*[.:/-]\\s*|\\s+)`,
-            "iu",
-          ),
-          "",
-        )
-        .trim() || reportedLabel
-    : reportedLabel;
+  const label = resolveModelLabel(input.provider, input.model, input.modelSelection?.model);
+  return {
+    modelLabel: label?.name ?? resolve(msg("Not reported")),
+    modelSlug: label?.slug ?? null,
+    workspace: resolveSubagentWorkspace(input, resolve),
+  };
+}
+
+/** The project and checkout a subagent works in, where they differ from its parent's. */
+export function resolveSubagentWorkspace(
+  input: SubagentWorkspaceInput,
+  resolve: M = mSource,
+): ReadonlyArray<{ readonly label: string; readonly value: string }> {
   const parentWorkspace = input.parentThread?.worktreePath ?? input.parentProject?.workspaceRoot;
   const childWorkspace = input.childThread?.worktreePath ?? input.childProject?.workspaceRoot;
-  const workspace = [
+  return [
     ...(input.parentThread &&
     input.childProject &&
     input.childProject.id !== input.parentThread.projectId
@@ -155,7 +142,6 @@ export function resolveSubagentMetadata(
         ]
       : []),
   ];
-  return { modelLabel, modelSlug: slug ?? model ?? null, workspace };
 }
 
 export function subagentDetailPreview(input: {

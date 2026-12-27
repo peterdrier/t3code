@@ -22,7 +22,8 @@ import { useMediaQuery } from "../../hooks/useMediaQuery";
 import { ModelPickerContent, resolveModelPickerSelectedModel } from "./ModelPickerContent";
 import { retainedModelWhileProviderLocked } from "./ProviderModelPicker.logic";
 import { ChatGptSharingControl } from "./ChatGptSharingControl";
-import { ModelLabel } from "./ModelLabel";
+import { modelLabelAccount } from "../../state/modelLabel";
+import { ModelLabelView } from "./ModelLabel";
 import { ProviderInstanceIcon } from "./ProviderInstanceIcon";
 import { ModelEsque, getDisplayModelName, getTriggerDisplayModelName } from "./providerIconUtils";
 import type { ProviderInstanceEntry } from "../../providerInstances";
@@ -435,10 +436,13 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
               ) : null}
             </span>
           ) : null}
-          <ModelLabel
+          <ModelLabelView
             className={cn("flex-1", size === "xs" && "gap-1")}
-            provider={selectedEntries || props.triggerLabel !== undefined ? null : activeEntry}
-            accounts={props.instanceEntries}
+            account={
+              activeEntry && !selectedEntries && props.triggerLabel === undefined
+                ? modelLabelAccount(activeEntry, props.instanceEntries)
+                : null
+            }
             logoClassName={props.activeProviderIconClassName}
             indicatorBackground={props.instanceIndicatorBackground ?? "var(--contrast-input)"}
             effort={
@@ -464,7 +468,7 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
                 {triggerText}
               </SharedTooltipTrigger>
             )}
-          </ModelLabel>
+          </ModelLabelView>
         </span>
       </PopoverTrigger>
       <PopoverPopup

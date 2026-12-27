@@ -107,6 +107,7 @@ describe("model switch change", () => {
       instanceId: from,
       models: ["gpt", "mini"].map((slug) => ({
         slug,
+        name: slug,
         capabilities: {
           optionDescriptors: [
             { id: "serviceTier", type: "select", options: [{ id: "fast", label: "Fast" }] },

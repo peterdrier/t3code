@@ -294,7 +294,7 @@ function LineageTooltipContent(props: { readonly title: string; readonly hint: s
 function LineageSubagentTooltip({
   childRef,
   ...props
-}: Omit<ComponentProps<typeof SubagentTooltipContent>, "provider"> & {
+}: Omit<ComponentProps<typeof SubagentTooltipContent>, "environmentId"> & {
   readonly childRef: ScopedThreadRef;
 }) {
   // Idle children may be omitted from the shell. Read their family only while the card is open.
@@ -310,15 +310,13 @@ function LineageSubagentTooltip({
     props.childThread ?? family.data?.threads.find((thread) => thread.id === childRef.threadId);
   const selection = props.origin === "app_owned" ? child?.modelSelection : undefined;
   const providerInstanceId = selection?.instanceId ?? props.providerInstanceId;
-  const provider = props.providers?.find((provider) => provider.instanceId === providerInstanceId);
   return (
     <SubagentTooltipContent
       {...props}
+      environmentId={childRef.environmentId}
       model={selection?.model ?? props.model}
       providerInstanceId={providerInstanceId}
       modelSelection={selection ?? props.modelSelection}
-      provider={provider}
-      driver={provider?.driver ?? props.driver}
       childThread={child}
     />
   );
@@ -1035,7 +1033,6 @@ export const ThreadRelationshipsPanel = memo(function ThreadRelationshipsPanel(p
         providerInstanceId={agent.providerInstanceId}
         origin={agent.origin}
         modelSelection={agent.modelSelection}
-        providers={providers}
         driver={providerDriver}
         elapsed={<AgentElapsed environmentId={props.environmentId} agent={agent} />}
         status={parked ? "waiting" : agent.status}
@@ -1117,7 +1114,6 @@ export const ThreadRelationshipsPanel = memo(function ThreadRelationshipsPanel(p
           group={workflowGroup}
           providerInstanceId={agent.providerInstanceId}
           provider={provider}
-          providers={providers}
           providerEntries={providerEntries}
           driver={providerDriver}
           onOpenThread={(memberThreadId, intent) =>
