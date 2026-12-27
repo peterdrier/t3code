@@ -1,4 +1,3 @@
-import * as Dialog from "../../components/ui/Dialog";
 import { useAtomValue } from "@effect/atom-react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
@@ -6,7 +5,6 @@ import {
   resolveModelSwitchLabel,
   type HandoffEndpoints,
 } from "@t3tools/client-runtime/handoff";
-import type { ModelLabelTarget } from "@t3tools/client-runtime/model-label";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type {
   OrchestrationV2ModelSwitch,
@@ -16,10 +14,10 @@ import { resolveEnvironmentMachineKind } from "@t3tools/contracts/server";
 import * as Atom from "effect/reactivity/Atom";
 import { useGT } from "gt-react-native";
 import { useMemo } from "react";
-import { Pressable, View, type ColorValue } from "react-native";
+import { View, type ColorValue } from "react-native";
 import { AppText as Text } from "../../components/ui/AppText";
 import { SymbolView } from "../../components/ui/AppSymbol";
-import { ModelLabelLogo } from "../../components/ModelLabel";
+import { ModelLabel } from "../../components/ModelLabel";
 import { environmentThreadDetails } from "../../state/threads";
 import { EnvironmentMachineSymbol } from "../../components/EnvironmentMachineSymbol";
 import { useEnvironments } from "../../state/environments";
@@ -158,7 +156,7 @@ export function ThreadHandoffDivider(props: {
             key={`${endpoint.instanceId}:${endpoint.model ?? ""}`}
             className="max-w-full flex-row items-center"
           >
-            <HandoffEndpoint {...target} selection={endpoint} />
+            <ModelLabel mode="inline" {...target} selection={endpoint} />
             {index < endpoints.from.length - 1 ? (
               <Text accessible={false} className="text-xs text-foreground-muted">
                 ,
@@ -169,29 +167,8 @@ export function ThreadHandoffDivider(props: {
         {endpoints.from.length > 0 ? (
           <SymbolView name="arrow.right" size={12} tintColor={props.iconColor} />
         ) : null}
-        <HandoffEndpoint {...target} selection={endpoints.to} />
+        <ModelLabel mode="inline" {...target} selection={endpoints.to} />
       </View>
     </ThreadContextDivider>
-  );
-}
-
-function HandoffEndpoint(target: ModelLabelTarget) {
-  const gt = useGT();
-  const { account, name } = useAtomValue(serverEnvironment.modelLabelAtom(target));
-  const label = name ?? account.displayName;
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityHint={gt`Show provider account`}
-      className="min-h-6 max-w-full flex-row items-center justify-center gap-1.5"
-      hitSlop={{ top: 8, bottom: 8 }}
-      onPress={() => Dialog.alert(label, account.displayName)}
-    >
-      <ModelLabelLogo account={account} size={account.badge === null ? 12 : 14} />
-      <Text numberOfLines={1} className="shrink text-xs text-foreground-muted">
-        {label}
-      </Text>
-    </Pressable>
   );
 }

@@ -1,14 +1,12 @@
-import type { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
-import type { ServerProvider } from "@t3tools/contracts/server";
+import { useAtomValue } from "@effect/atom-react";
+import { subagentModelLabelTarget } from "@t3tools/client-runtime/state/subagent-display";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { mSource, msg } from "gt-react";
 import { BotIcon, type LucideIcon } from "lucide-react";
 import type { MessageResolver } from "../../i18n/messages";
 import { cn } from "../../lib/utils";
-import {
-  hasInstanceBadge,
-  shouldShowInstanceBadge,
-  type ProviderInstanceEntry,
-} from "../../providerInstances";
+import { serverEnvironment } from "../../state/server";
+import { useModelLabel } from "./ModelLabel";
 import { ProviderInstanceIcon } from "./ProviderInstanceIcon";
 
 export function threadRelationshipStatusLabel(
@@ -54,36 +52,27 @@ export function threadRelationshipStatusLabel(
 }
 
 export function ThreadRelationshipIcon({
-  driver,
-  provider,
-  providerEntries = [],
-  anyInstanceBadge = hasInstanceBadge(providerEntries),
+  environmentId,
+  subagent,
   status,
   fallbackIcon: FallbackIcon = BotIcon,
 }: {
-  driver?: ProviderDriverKind | undefined;
-  provider?: ServerProvider | undefined;
-  providerEntries?: ReadonlyArray<ProviderInstanceEntry>;
-  /** For rows that can't take `providerEntries` but sit in the same list as rows that do. */
-  anyInstanceBadge?: boolean;
+  environmentId: EnvironmentId;
+  /** Its account's logo takes the place of the fallback icon. */
+  subagent?: Parameters<typeof subagentModelLabelTarget>[1] | undefined;
   status: string | null;
   fallbackIcon?: LucideIcon;
 }) {
   const iconClassName = "size-4 shrink-0 text-muted-foreground";
-  const entry = driver
-    ? providerEntries.find((candidate) => candidate.instanceId === provider?.instanceId)
-    : undefined;
-  const showInstanceBadge = entry !== undefined && shouldShowInstanceBadge(entry, providerEntries);
+  const account = useModelLabel(
+    subagent && subagentModelLabelTarget(environmentId, subagent),
+  )?.account;
+  const hasBadges = useAtomValue(serverEnvironment.hasAccountBadgesAtom(environmentId));
   return (
     <span className="relative inline-flex h-4 min-w-4 shrink-0 items-center justify-center">
-      {driver ? (
+      {account ? (
         <ProviderInstanceIcon
-          driverKind={driver}
-          displayName={entry?.displayName ?? provider?.displayName ?? driver}
-          accentColor={entry?.accentColor}
-          acpRegistryAgentId={entry?.acpRegistryAgentId}
-          acpRegistryIconUrl={entry?.acpRegistryIconUrl ?? provider?.iconUrl}
-          showBadge={showInstanceBadge}
+          {...account}
           size="compact"
           iconClassName={iconClassName}
           className="z-auto"
@@ -94,7 +83,7 @@ export function ThreadRelationshipIcon({
       <span
         className={cn(
           "absolute left-3 size-2 rounded-full border-2 border-card",
-          anyInstanceBadge ? "-top-1" : "-bottom-1",
+          hasBadges || account?.showBadge ? "-top-1" : "-bottom-1",
           status === "running" ||
             status === "in_progress" ||
             status === "pending" ||

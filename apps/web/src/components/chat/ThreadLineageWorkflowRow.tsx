@@ -7,7 +7,6 @@ import type { SideThreadOpenIntent } from "@t3tools/client-runtime/side-thread";
 import { useSideThreadTrigger } from "../../hooks/useSideThreadTrigger";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import type { ServerProvider } from "@t3tools/contracts/server";
 import { msg, T, useGT, useMessages, plural, part, type Msg } from "gt-react";
 import { ChevronDownIcon, SquareIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
@@ -16,7 +15,6 @@ import { AgentElapsed, WorkflowMemberElapsed } from "./AgentElapsed";
 import { SubagentTooltipContent } from "./SubagentTooltipContent";
 import { ThreadHoverCardPopup } from "../ThreadHoverCard";
 import { ThreadRelationshipIcon } from "./ThreadRelationshipIcon";
-import type { ProviderInstanceEntry } from "../../providerInstances";
 import { cn } from "../../lib/utils";
 import { textDirection } from "~/textDirection";
 import { ThreadDetailsControl } from "./ThreadDetailsControl";
@@ -68,16 +66,12 @@ function WorkflowMemberRow({
   environmentId,
   member,
   providerInstanceId,
-  provider,
-  providerEntries,
   driver,
   onOpen,
 }: {
   environmentId: EnvironmentId;
   member: RuntimeSubagent;
   providerInstanceId: ProviderInstanceId;
-  provider: ServerProvider | undefined;
-  providerEntries: ReadonlyArray<ProviderInstanceEntry>;
   driver: ProviderDriverKind | undefined;
   onOpen: (threadId: string, intent: SideThreadOpenIntent) => void;
 }) {
@@ -100,9 +94,8 @@ function WorkflowMemberRow({
           }
         >
           <ThreadRelationshipIcon
-            driver={driver}
-            provider={provider}
-            providerEntries={providerEntries}
+            environmentId={environmentId}
+            subagent={{ providerInstanceId, driver }}
             status={member.status}
           />
           <span className="min-w-0 flex-1 truncate text-left" dir={textDirection(member.title)}>
@@ -140,8 +133,6 @@ export function ThreadLineageWorkflowRow({
   group,
   header,
   providerInstanceId,
-  provider,
-  providerEntries,
   driver,
   onOpenThread,
   onStop,
@@ -152,8 +143,6 @@ export function ThreadLineageWorkflowRow({
   readonly group: SubagentWorkflowGroup;
   readonly header: ReactNode;
   readonly providerInstanceId: ProviderInstanceId;
-  readonly provider: ServerProvider | undefined;
-  readonly providerEntries: ReadonlyArray<ProviderInstanceEntry>;
   readonly driver: ProviderDriverKind | undefined;
   readonly onOpenThread: (threadId: string, intent: SideThreadOpenIntent) => void;
   readonly onStop?: (() => void) | undefined;
@@ -266,8 +255,6 @@ export function ThreadLineageWorkflowRow({
                         key={member.id}
                         member={member}
                         providerInstanceId={providerInstanceId}
-                        provider={provider}
-                        providerEntries={providerEntries}
                         driver={driver}
                         onOpen={onOpenThread}
                       />
@@ -283,8 +270,6 @@ export function ThreadLineageWorkflowRow({
               key={member.id}
               member={member}
               providerInstanceId={providerInstanceId}
-              provider={provider}
-              providerEntries={providerEntries}
               driver={driver}
               onOpen={onOpenThread}
             />

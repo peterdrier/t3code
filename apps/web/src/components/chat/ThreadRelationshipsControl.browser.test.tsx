@@ -1,7 +1,6 @@
 import "~/index.css";
 import { EnvironmentId, NodeId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { OrchestrationV2ThreadFamily } from "@t3tools/contracts/orchestrationV2";
-import type { ServerProvider } from "@t3tools/contracts/server";
 import * as Cause from "effect/Cause";
 import * as DateTime from "effect/DateTime";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -18,7 +17,6 @@ const state = vi.hoisted(() => ({
   connectedEnvironment: null as EnvironmentId | null,
   family: null as OrchestrationV2ThreadFamily | null,
   familyQuery: {},
-  providers: new Map<EnvironmentId, ReadonlyArray<ServerProvider>>(),
   threadTitles: {} as Record<string, string>,
   threadTitlesLookup: "settled" as "settled" | "pending" | "failed",
   archivedThreads: [] as unknown[],
@@ -60,7 +58,10 @@ vi.mock(import("@effect/atom-react"), async (original) => ({
   useAtomValue: (() => false) as never,
 }));
 
-vi.mock(import("./ModelLabel"), () => ({ ModelLabel: () => null }) as never);
+vi.mock(
+  import("./ModelLabel"),
+  () => ({ ModelLabel: () => null, useModelLabel: () => null }) as never,
+);
 
 vi.mock(import("../../state/entities"), () => ({
   useReopenedRemoteTasks: () => new Set(),
@@ -94,7 +95,6 @@ vi.mock(import("../../state/environments"), () => ({
     id !== null && id === state.connectedEnvironment ? "Linked machine" : null) as never,
   useEnvironmentConnected: ((id: EnvironmentId | null) =>
     id !== null && id === state.connectedEnvironment) as never,
-  useEnvironmentProvidersIgnoringCheckedAt: () => state.providers,
 }));
 vi.mock(import("../../state/peerLinks"), () => ({
   peerLinkEnvironment: { readThread: {} } as never,
@@ -131,7 +131,6 @@ function setup() {
   state.remoteShells.clear();
   state.connectedEnvironment = null;
   state.family = null;
-  state.providers = new Map();
   state.threadTitles = { source: "Source" };
   state.threadTitlesLookup = "settled";
   state.archivedThreads = [];

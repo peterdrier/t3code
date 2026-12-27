@@ -445,9 +445,8 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
               <ModelLabelLogo
                 account={{
                   ...activeEntry,
-                  badge: shouldShowInstanceBadge(activeEntry, props.instanceEntries)
-                    ? resolveProviderInstanceInitials(activeEntry, props.instanceEntries)
-                    : null,
+                  showBadge: shouldShowInstanceBadge(activeEntry, props.instanceEntries),
+                  badgeText: resolveProviderInstanceInitials(activeEntry, props.instanceEntries),
                 }}
                 className={props.activeProviderIconClassName}
                 indicatorBackground={props.instanceIndicatorBackground ?? "var(--contrast-input)"}

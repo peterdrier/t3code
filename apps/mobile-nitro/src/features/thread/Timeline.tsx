@@ -83,7 +83,7 @@ import type { DraftAttachment } from "../../state/composerAttachments.ts";
 import { orchestrationEnvironment } from "../../state/orchestration.ts";
 import { projectEnvironment } from "../../state/projects.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
-import { serverEnvironment, useScheduledTaskTitle } from "../../state/server.ts";
+import { useScheduledTaskTitle } from "../../state/server.ts";
 import { environmentThreadDetails, environmentThreadShells } from "../../state/threads.ts";
 import { Button } from "../../ui/Button.tsx";
 import { Icon } from "../../ui/Icon.tsx";
@@ -92,7 +92,7 @@ import { Pressable } from "../../ui/Pressable.tsx";
 import { Shimmer } from "../../ui/Shimmer.tsx";
 import { colorWithAlpha, type Theme, useTheme } from "../../ui/theme.ts";
 import { alert, prompt } from "../../ui/uikit.ts";
-import { ModelLabelLogo } from "../modelPicker/ModelLabel.tsx";
+import { ModelLabel } from "../modelPicker/ModelLabel.tsx";
 import { AgentRequestCard, isAgentRequestActivityGroup } from "./AgentRequestCards.tsx";
 import { VoiceMessage } from "./AttachmentStrip.tsx";
 import {
@@ -1945,15 +1945,6 @@ function ProposedPlan(props: { readonly planId: string; readonly markdown: strin
   );
 }
 
-function AgentMark(props: {
-  item: Extract<OrchestrationV2ProjectedTurnItem["item"], { type: "subagent" }>;
-}) {
-  const { threadRef } = useActions();
-  const target = subagentModelLabelTarget(threadRef.environmentId, props.item);
-  const { account } = useAtomValue(serverEnvironment.modelLabelAtom(target));
-  return <ModelLabelLogo account={account} size={16} />;
-}
-
 function Subagents({
   entry,
 }: {
@@ -1987,7 +1978,10 @@ function Subagents({
             layout={{ minHeight: 44, flexDirection: "row", alignItems: "center", gap: 6 }}
           >
             <View layout={ICON_SLOT}>
-              <AgentMark item={agent} />
+              <ModelLabel
+                mode="logo"
+                {...subagentModelLabelTarget(threadRef.environmentId, agent)}
+              />
             </View>
             <Text
               fontSize={14}

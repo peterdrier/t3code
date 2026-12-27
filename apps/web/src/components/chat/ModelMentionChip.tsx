@@ -62,7 +62,14 @@ export function ModelMentionChip(props: {
     <ContextChipPopover
       kind="neutral"
       accent={accent}
-      icon={<ProviderInstanceIcon {...account} className="z-auto" iconClassName="size-[1em]" />}
+      icon={
+        <ProviderInstanceIcon
+          {...account}
+          showBadge={false}
+          className="z-auto"
+          iconClassName="size-[1em]"
+        />
+      }
       label={label}
       accessibleLabel={gt`Model ${{ label }}`}
       copyMarkdown={props.source}

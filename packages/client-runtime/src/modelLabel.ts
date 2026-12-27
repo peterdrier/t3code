@@ -111,8 +111,9 @@ export interface ModelLabelAccount {
   readonly displayName: string;
   readonly accentColor?: string | undefined;
   readonly acpRegistryIconUrl?: string | undefined;
-  /** Its initials, when the logo alone can't say which account it is. */
-  readonly badge: string | null;
+  /** Its logo alone can't say which account it is, so its initials go with it. */
+  readonly showBadge: boolean;
+  readonly badgeText?: string | undefined;
 }
 
 export interface ModelLabelTarget {
@@ -128,8 +129,7 @@ export interface ModelLabelTarget {
   readonly driver?: ProviderDriverKind | undefined;
 }
 
-/** How to name what something runs on, by its environment and selection. */
-export function createModelLabelAtom(
+export function createModelLabelAtoms(
   configValueAtom: (environmentId: EnvironmentId | null) => Atom.Atom<ServerConfig | null>,
 ) {
   const accountsAtom = Atom.family((environmentId: EnvironmentId | null) =>
@@ -147,19 +147,31 @@ export function createModelLabelAtom(
       return new Map(
         entries.map((entry) => {
           const { provider, instanceId, driverKind, displayName, accentColor } = entry;
-          const badge = shouldShowInstanceBadge(entry, entries)
-            ? resolveProviderInstanceInitials(entry, entries)
-            : null;
-          const acpRegistryIconUrl = provider.iconUrl;
-          const account = { driverKind, displayName, accentColor, acpRegistryIconUrl, badge };
+          const account = {
+            driverKind,
+            displayName,
+            accentColor,
+            acpRegistryIconUrl: provider.iconUrl,
+            showBadge: shouldShowInstanceBadge(entry, entries),
+            badgeText: resolveProviderInstanceInitials(entry, entries),
+          };
           return [instanceId, { provider, account }];
         }),
       );
     }).pipe(Atom.withLabel(`model-label-accounts:${environmentId}`)),
   );
-  // Labels naming the same model share one lookup, and equal results keep their identity, so
-  // provider status pushes don't rerender them.
-  return Atom.family((target: ModelLabelTarget) =>
+  /** Status dots move off the badges' corner in every row at once, so a list keeps them aligned. */
+  const hasAccountBadgesAtom = Atom.family((environmentId: EnvironmentId) =>
+    Atom.make((get) =>
+      [...get(accountsAtom(environmentId)).values()].some(({ account }) => account.showBadge),
+    ).pipe(Atom.withLabel(`model-label-badges:${environmentId}`)),
+  );
+  /**
+   * How to name what something runs on, by its environment and selection. Labels naming the same
+   * model share one lookup, and equal results keep their identity, so provider status pushes don't
+   * rerender them.
+   */
+  const modelLabelAtom = Atom.family((target: ModelLabelTarget) =>
     Atom.make((get) => {
       const { selection } = target;
       const known = get(accountsAtom(target.environmentId)).get(selection.instanceId);
@@ -169,7 +181,7 @@ export function createModelLabelAtom(
       const account: ModelLabelAccount = known?.account ?? {
         driverKind,
         displayName: PROVIDER_DISPLAY_NAMES[driverKind] ?? selection.instanceId,
-        badge: null,
+        showBadge: false,
       };
       return {
         account,
@@ -177,4 +189,5 @@ export function createModelLabelAtom(
       };
     }).pipe(Atom.withEquality(Equal.equals), Atom.withLabel("model-label")),
   );
+  return { modelLabelAtom, hasAccountBadgesAtom };
 }

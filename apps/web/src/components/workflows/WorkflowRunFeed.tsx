@@ -25,7 +25,6 @@ import {
   part as gtPart,
   plural,
 } from "gt-react";
-import * as Atom from "effect/reactivity/Atom";
 import {
   ArrowLeftIcon,
   ArrowUpRightIcon,
@@ -63,7 +62,7 @@ import { useAtomCommand } from "../../state/use-atom-command";
 import { textDirection } from "../../textDirection";
 import { formatRelativeTimeLabel } from "@t3tools/client-runtime/relative-time";
 import ChatMarkdown from "../ChatMarkdown";
-import { ModelLabelLogo } from "../chat/ModelLabel";
+import { ModelLabelLogo, useModelLabel } from "../chat/ModelLabel";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { stackedThreadToast, toastManager } from "../ui/toast";
@@ -1269,15 +1268,11 @@ const selectWorkflowAgentLiveStatus = (shell: EnvironmentThreadShell | null) => 
   return "working";
 };
 
-const noModelLabel = Atom.make(null);
-
 /** The model a step's agent runs on, or null until its thread is known. */
 function useThreadModelLabel(threadRef: ScopedThreadRef | null) {
   const selection = useThreadModelSelection(threadRef);
-  return useAtomValue(
-    threadRef && selection
-      ? serverEnvironment.modelLabelAtom({ environmentId: threadRef.environmentId, selection })
-      : noModelLabel,
+  return useModelLabel(
+    threadRef && selection && { environmentId: threadRef.environmentId, selection },
   );
 }
 

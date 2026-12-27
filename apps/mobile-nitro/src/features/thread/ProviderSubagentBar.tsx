@@ -17,7 +17,7 @@ import type { DetailRoutes } from "../../routes.ts";
 import { serverEnvironment } from "../../state/server.ts";
 import { Button } from "../../ui/Button.tsx";
 import { useTheme } from "../../ui/theme.ts";
-import { ModelLabelLogo } from "../modelPicker/ModelLabel.tsx";
+import { ModelLabel } from "../modelPicker/ModelLabel.tsx";
 import { ReadOnlyComposerBar } from "./ReadOnlyComposerBar.tsx";
 
 /**
@@ -36,13 +36,8 @@ export function ProviderSubagentBar(props: {
   const m = useMessages();
   const navigation = useNavigation<StackNavigationProp<DetailRoutes>>();
   const { environmentId, threadId, status } = props;
-  const { account, name, effort } = useAtomValue(
-    serverEnvironment.modelLabelAtom({
-      environmentId,
-      cwd: props.cwd,
-      selection: props.modelSelection,
-    }),
-  );
+  const target = { environmentId, cwd: props.cwd, selection: props.modelSelection };
+  const { account } = useAtomValue(serverEnvironment.modelLabelAtom(target));
   const live = status !== null && isOrchestrationV2WorkActive(status.status);
   const nowMs = toServerClock(environmentId, useSecondClock(live));
   const visibleStatus = formatProviderSubagentStatus(status, nowMs, m);
@@ -53,24 +48,7 @@ export function ProviderSubagentBar(props: {
   return (
     <ReadOnlyComposerBar>
       <View layout={{ flex: 1, minWidth: 0, gap: 2 }}>
-        <View layout={{ flexDirection: "row", alignItems: "center", gap: 6, minWidth: 0 }}>
-          <ModelLabelLogo account={account} size={16} />
-          <Text
-            fontSize={14}
-            fontWeight="bold"
-            color={theme.foreground}
-            numberOfLines={1}
-            iosRenderer="label"
-            layout={{ flexShrink: 1, minWidth: 0 }}
-          >
-            {name ?? account.displayName}
-          </Text>
-          {effort === null ? null : (
-            <Text fontSize={14} color={theme.secondary} numberOfLines={1} iosRenderer="label">
-              {effort}
-            </Text>
-          )}
-        </View>
+        <ModelLabel mode="control" {...target} />
         {/* Nitro Text has no accessibilityLabel. The mask keeps the clock outside VoiceOver's tree. */}
         <MaskedView
           maskElement={

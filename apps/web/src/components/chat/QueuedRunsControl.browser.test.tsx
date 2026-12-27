@@ -47,7 +47,7 @@ vi.mock(import("../../state/query"), async (importOriginal) => ({
 vi.mock(import("../../state/server"), async (importOriginal) => {
   const actual = await importOriginal();
   const { Atom } = await import("effect/reactivity");
-  const { createModelLabelAtom } = await import("@t3tools/client-runtime/model-label");
+  const { createModelLabelAtoms } = await import("@t3tools/client-runtime/model-label");
   const config = Atom.make({
     environment: { platform: { os: "linux" }, capabilities: {} },
     availableEditors: [],
@@ -66,7 +66,7 @@ vi.mock(import("../../state/server"), async (importOriginal) => {
     serverEnvironment: {
       ...actual.serverEnvironment,
       configValueAtom: (() => config) as never,
-      modelLabelAtom: createModelLabelAtom((() => config) as never),
+      ...createModelLabelAtoms((() => config) as never),
     },
   };
 });

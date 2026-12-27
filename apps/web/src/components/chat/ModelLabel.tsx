@@ -1,5 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { ModelLabelAccount, ModelLabelTarget } from "@t3tools/client-runtime/model-label";
+import * as Atom from "effect/reactivity/Atom";
 import { useGT } from "gt-react";
 
 import { cn } from "~/lib/utils";
@@ -7,6 +8,13 @@ import { serverEnvironment } from "~/state/server";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { ProviderInstanceIcon, providerTextColor } from "./ProviderInstanceIcon";
 import { TraitsSpeedIcon } from "./TraitsSpeed";
+
+const NO_LABEL = Atom.make(null);
+
+/** A label's parts, for a caller that lays them out itself or may have nothing to name. */
+export function useModelLabel(target: ModelLabelTarget | null | undefined) {
+  return useAtomValue(target ? serverEnvironment.modelLabelAtom(target) : NO_LABEL);
+}
 
 /** The logo beside a model's name, with the account's initials when the logo alone can't tell. */
 export function ModelLabelLogo({
@@ -23,8 +31,6 @@ export function ModelLabelLogo({
   return (
     <ProviderInstanceIcon
       {...account}
-      showBadge={account.badge !== null}
-      badgeText={account.badge ?? undefined}
       size="compact"
       // A control's -mx-0.5 on SVGs would let the badge cover more of the logo.
       iconClassName={cn("mx-0!", size === "default" && "size-4", className)}
@@ -52,19 +58,19 @@ export function ModelLabel({
       <span className="inline-flex min-w-0 items-center gap-2">
         <ProviderInstanceIcon
           {...account}
-          showBadge={account.badge !== null && account.accentColor !== undefined}
+          showBadge={account.showBadge && account.accentColor !== undefined}
           badgeContent="none"
           badgeClassName="h-2 min-w-2 px-0"
           iconClassName="size-3 shrink-0 opacity-60"
         />
         <span className="min-w-0 truncate text-foreground/75">
           <bdi>{name ?? gt`Not reported`}</bdi>
-          {account.badge === null ? null : (
+          {account.showBadge ? (
             <>
               {" · "}
               <bdi>{account.displayName}</bdi>
             </>
-          )}
+          ) : null}
         </span>
         {showEffort && (effort || speed) ? (
           <span className="-ms-1 inline-flex shrink-0 items-center gap-1 text-foreground/75">

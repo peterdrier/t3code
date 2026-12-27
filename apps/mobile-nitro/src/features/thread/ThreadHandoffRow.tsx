@@ -6,7 +6,6 @@ import {
   resolveModelSwitchLabel,
   type HandoffEndpoints,
 } from "@t3tools/client-runtime/handoff";
-import type { ModelLabelTarget } from "@t3tools/client-runtime/model-label";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type {
   OrchestrationV2ModelSwitch,
@@ -23,11 +22,9 @@ import { environmentPresentations } from "../../state/environments.ts";
 import { serverEnvironment } from "../../state/server.ts";
 import { environmentThreadDetails } from "../../state/threads.ts";
 import { Icon } from "../../ui/Icon.tsx";
-import { Pressable } from "../../ui/Pressable.tsx";
 import { Shimmer } from "../../ui/Shimmer.tsx";
 import { useTheme } from "../../ui/theme.ts";
-import { alert } from "../../ui/uikit.ts";
-import { ModelLabelLogo } from "../modelPicker/ModelLabel.tsx";
+import { ModelLabel } from "../modelPicker/ModelLabel.tsx";
 
 function handoffEndpointsAtom(
   environmentId: EnvironmentId,
@@ -256,7 +253,7 @@ export function ThreadHandoffDivider(props: {
             key={`${endpoint.instanceId}:${endpoint.model ?? ""}`}
             layout={{ flexDirection: "row", alignItems: "center" }}
           >
-            <HandoffEndpoint {...target} selection={endpoint} />
+            <ModelLabel mode="inline" {...target} selection={endpoint} />
             {index < endpoints.from.length - 1 ? (
               <Text fontSize={12} color={theme.muted}>
                 ,
@@ -271,37 +268,8 @@ export function ThreadHandoffDivider(props: {
             color={props.failed ? theme.danger : theme.iconSubtle}
           />
         ) : null}
-        <HandoffEndpoint {...target} selection={endpoints.to} />
+        <ModelLabel mode="inline" {...target} selection={endpoints.to} />
       </View>
     </ThreadContextDivider>
-  );
-}
-
-function HandoffEndpoint(target: ModelLabelTarget) {
-  const theme = useTheme();
-  const { account, name } = useAtomValue(serverEnvironment.modelLabelAtom(target));
-  const label = name ?? account.displayName;
-  return (
-    <Pressable
-      onPress={() => alert(label, account.displayName)}
-      layout={{
-        minHeight: 24,
-        flexDirection: "row",
-        alignItems: "center",
-        justifyContent: "center",
-        gap: 6,
-      }}
-    >
-      <ModelLabelLogo account={account} size={account.badge === null ? 12 : 14} />
-      <Text
-        fontSize={12}
-        color={theme.muted}
-        numberOfLines={1}
-        iosRenderer="label"
-        layout={{ flexShrink: 1 }}
-      >
-        {label}
-      </Text>
-    </Pressable>
   );
 }

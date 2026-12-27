@@ -12,7 +12,7 @@ import { useState } from "react";
 import { View } from "react-native";
 
 import { AppText as Text } from "../../components/ui/AppText";
-import { ModelLabelLogo } from "../../components/ModelLabel";
+import { ModelLabel } from "../../components/ModelLabel";
 import { Button } from "../../components/ui/Button";
 import { serverEnvironment } from "../../state/server";
 import { NativeChildWorkSheet } from "./NativeChildWorkSheet";
@@ -32,14 +32,13 @@ export function ProviderSubagentBar(props: {
   const messages = useMessages();
   const [inspecting, setInspecting] = useState(false);
   const { environmentId, threadId, status } = props;
-  const { account, name, effort } = useAtomValue(
-    serverEnvironment.modelLabelAtom({
-      environmentId,
-      cwd: props.cwd,
-      selection: props.modelSelection,
-      reportedSelection: props.reportedModelSelection,
-    }),
-  );
+  const target = {
+    environmentId,
+    cwd: props.cwd,
+    selection: props.modelSelection,
+    reportedSelection: props.reportedModelSelection,
+  };
+  const { account, name, effort } = useAtomValue(serverEnvironment.modelLabelAtom(target));
   // T3 reads this provider's children on demand instead of streaming them.
   const canInspect = account.driverKind === "antigravity";
   const live = status !== null && isOrchestrationV2WorkActive(status.status);
@@ -57,20 +56,7 @@ export function ProviderSubagentBar(props: {
         accessibilityLabel={gt`${{ modelDescription }} subagent, ${{ statusLabel }}. It runs on its own and cannot take messages.`}
         className="min-w-0 flex-1 gap-0.5"
       >
-        <View className="min-w-0 flex-row items-center gap-1.5">
-          <ModelLabelLogo account={account} size={16} />
-          <Text numberOfLines={1} className="min-w-0 shrink font-t3-bold text-sm text-foreground">
-            {name ?? account.displayName}
-          </Text>
-          {effort === null ? null : (
-            <Text
-              numberOfLines={1}
-              className="shrink-0 font-sans text-sm text-foreground-secondary"
-            >
-              {effort}
-            </Text>
-          )}
-        </View>
+        <ModelLabel mode="control" {...target} />
         <Text
           numberOfLines={1}
           className="font-sans text-xs text-foreground-secondary"

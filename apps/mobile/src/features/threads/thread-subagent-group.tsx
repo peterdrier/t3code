@@ -9,10 +9,9 @@ import { subagentModelLabelTarget } from "@t3tools/client-runtime/state/subagent
 import { isActiveSubagentStatus } from "@t3tools/client-runtime/state/subagentRuntime";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
-import { ModelLabelLogo } from "../../components/ModelLabel";
+import { ModelLabel } from "../../components/ModelLabel";
 import { AppText as Text } from "../../components/ui/AppText";
 import type { ThreadFeedEntry } from "@t3tools/client-runtime/work-log/thread-feed";
-import { serverEnvironment } from "../../state/server";
 import { environmentThreadDetails } from "../../state/threads";
 import { subagentCardElapsed } from "./subagent-card-presentation";
 import { SubagentStatusDot } from "./SubagentStatusDot";
@@ -26,12 +25,6 @@ import { useOpenThreadInspector } from "./thread-inspector-navigation";
 import { useOpenLinkedThreadRead } from "./useOpenLinkedThread";
 
 type SubagentItem = Extract<OrchestrationV2TurnItem, { type: "subagent" }>;
-function AgentMark({ environmentId, item }: { environmentId: EnvironmentId; item: SubagentItem }) {
-  const target = subagentModelLabelTarget(environmentId, item);
-  const { account } = useAtomValue(serverEnvironment.modelLabelAtom(target));
-  return <ModelLabelLogo account={account} size={16} />;
-}
-
 function AgentElapsed({
   environmentId,
   agent,
@@ -138,7 +131,7 @@ export function ThreadSubagentGroup(props: {
             }}
           >
             <WorkLogIconSlot>
-              <AgentMark item={agent} environmentId={props.environmentId} />
+              <ModelLabel mode="logo" {...subagentModelLabelTarget(props.environmentId, agent)} />
             </WorkLogIconSlot>
             <Text
               numberOfLines={1}

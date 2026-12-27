@@ -67,7 +67,7 @@ import {
 import * as EnvironmentRegistry from "../connection/registry.ts";
 import * as EnvironmentSupervisor from "../connection/supervisor.ts";
 import { safeErrorLogAttributes } from "../errors/safeLog.ts";
-import { createModelLabelAtom } from "../modelLabel.ts";
+import { createModelLabelAtoms } from "../modelLabel.ts";
 import * as Persistence from "../platform/persistence.ts";
 import { persistQuery, type QueryPersistence } from "./queryPersistence.ts";
 import { sameData } from "./sameData.ts";
@@ -1571,7 +1571,7 @@ export function createServerEnvironmentAtoms<R, E>(
 
   return {
     configValueAtom,
-    modelLabelAtom: createModelLabelAtom(configValueAtom),
+    ...createModelLabelAtoms(configValueAtom),
     skillMentionsAtom,
     runStorageCleanup: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:run-storage-cleanup",

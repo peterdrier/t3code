@@ -78,7 +78,7 @@ vi.mock(import("../state/use-atom-query-runner"), async (original) => ({
 vi.mock(import("../state/server"), async (original) => {
   const actual = await original();
   const { Atom } = await import("effect/reactivity");
-  const { createModelLabelAtom } = await import("@t3tools/client-runtime/model-label");
+  const { createModelLabelAtoms } = await import("@t3tools/client-runtime/model-label");
   const noConfig = Atom.make(null);
   const modelsConfig = Atom.make({
     environment: { platform: { os: "darwin" }, capabilities: {} },
@@ -111,7 +111,7 @@ vi.mock(import("../state/server"), async (original) => {
     serverEnvironment: {
       ...actual.serverEnvironment,
       configValueAtom,
-      modelLabelAtom: createModelLabelAtom(configValueAtom),
+      ...createModelLabelAtoms(configValueAtom),
     },
   };
 });

@@ -36,6 +36,7 @@ import {
 import {
   formatSubagentDisplayTitle,
   subagentCardDetail,
+  subagentModelLabelTarget,
 } from "@t3tools/client-runtime/state/subagent-display";
 import type { ThreadId, EnvironmentId, NodeId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
@@ -48,10 +49,8 @@ import type {
   OrchestrationV2Subagent,
 } from "@t3tools/contracts/orchestrationV2";
 import { ProviderDriverKind, type ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import type { ServerProvider } from "@t3tools/contracts/server";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
 import {
-  BotIcon,
   CheckIcon,
   XIcon,
   CircleStopIcon,
@@ -64,12 +63,6 @@ import {
 
 import { Spinner } from "../ui/spinner";
 import { Tooltip, TooltipTrigger } from "../ui/tooltip";
-import {
-  brandProviderInstanceEntries,
-  deriveProviderInstanceEntries,
-  hasInstanceBadge,
-  shouldShowInstanceBadge,
-} from "../../providerInstances";
 import { formatShortTimestamp } from "../../timestampFormat";
 import { ModelLabel } from "./ModelLabel";
 import { ProviderInstanceIcon } from "./ProviderInstanceIcon";
@@ -263,73 +256,14 @@ function isoOrNull(value: DateTime.Utc | null | undefined): string | null {
   return value ? DateTime.formatIso(value) : null;
 }
 
-function SubagentAvatar({
-  driver,
-  displayName,
-  iconUrl,
-  accentColor,
-  showBadge,
-  anyInstanceBadge,
-  status,
-  plain,
-}: {
-  driver?: ProviderDriverKind | undefined;
-  displayName?: string | undefined;
-  iconUrl?: string | undefined;
-  accentColor?: string | undefined;
-  showBadge: boolean;
-  anyInstanceBadge: boolean;
-  status?: OrchestrationV2TurnItem["status"] | undefined;
-  plain?: boolean | undefined;
-}) {
-  return (
-    <span
-      aria-hidden
-      className={cn(
-        "relative inline-flex shrink-0 items-center justify-center",
-        // The inset keeps the logo where a centered 16px icon sits in the 24px timeline column.
-        plain && showBadge ? "h-6 min-w-6 pl-1" : "size-6",
-        !plain && "rounded-full border border-border/70 bg-muted ring-2 ring-background",
-        // Room for the account tab, so the next stacked avatar does not cover it.
-        driver && showBadge && !plain && "mr-5",
-      )}
-    >
-      {driver ? (
-        <ProviderInstanceIcon
-          driverKind={driver}
-          displayName={displayName ?? driver}
-          accentColor={accentColor}
-          acpRegistryIconUrl={iconUrl}
-          showBadge={showBadge}
-          badgePlacement={plain ? "inline" : "corner"}
-          size="compact"
-          className="z-auto"
-          iconClassName={plain ? "size-4" : "size-3.5"}
-          indicatorBackground={plain ? "var(--background)" : "var(--card)"}
-        />
-      ) : (
-        <BotIcon className={plain ? "size-4 text-icon-muted" : "size-3.5 text-muted-foreground"} />
-      )}
-      {status ? (
-        <span
-          className={cn(
-            "absolute -right-px size-2 rounded-full ring-2 ring-background",
-            anyInstanceBadge ? "-top-px" : "-bottom-px",
-            subagentStatusVisual(status).dotClass,
-          )}
-        />
-      ) : null}
-    </span>
-  );
-}
-
-// Select strings; status pushes replace providers even when avatar fields are unchanged.
+/** The logo of the account a subagent runs on, with its status. */
 export function EnvironmentSubagentAvatar({
   environmentId,
   providerInstanceId,
   driver,
   remote,
-  ...props
+  status,
+  plain,
 }: {
   environmentId: EnvironmentId;
   providerInstanceId: ProviderInstanceId;
@@ -339,50 +273,42 @@ export function EnvironmentSubagentAvatar({
   status?: OrchestrationV2TurnItem["status"] | undefined;
   plain?: boolean | undefined;
 }) {
-  const providerEnvironmentId = remote?.environmentId ?? environmentId;
-  const providersAtom = providersIgnoringCheckedAtAtom(providerEnvironmentId);
-  const settings = useAtomValue(serverEnvironment.settingsValueAtom(providerEnvironmentId));
-  const entries = (providers: ReadonlyArray<ServerProvider>) => {
-    const derived = deriveProviderInstanceEntries(providers);
-    return settings ? brandProviderInstanceEntries(derived, settings) : derived;
-  };
-  const providerDriver = useAtomValue(
-    providersAtom,
-    (providers) => providers.find((provider) => provider.instanceId === providerInstanceId)?.driver,
+  const target = { providerInstanceId, driver, remoteChild: remote };
+  const { account } = useAtomValue(
+    serverEnvironment.modelLabelAtom(subagentModelLabelTarget(environmentId, target)),
   );
-  const displayName = useAtomValue(
-    providersAtom,
-    (providers) =>
-      entries(providers).find((entry) => entry.instanceId === providerInstanceId)?.displayName,
-  );
-  const accentColor = useAtomValue(
-    providersAtom,
-    (providers) =>
-      entries(providers).find((entry) => entry.instanceId === providerInstanceId)?.accentColor,
-  );
-  const showBadge = useAtomValue(providersAtom, (providers) => {
-    const all = entries(providers);
-    const entry = all.find((candidate) => candidate.instanceId === providerInstanceId);
-    return entry !== undefined && shouldShowInstanceBadge(entry, all);
-  });
-  const anyInstanceBadge = useAtomValue(providersAtom, (providers) =>
-    hasInstanceBadge(entries(providers)),
-  );
-  const iconUrl = useAtomValue(
-    providersAtom,
-    (providers) =>
-      providers.find((provider) => provider.instanceId === providerInstanceId)?.iconUrl,
-  );
+  const { showBadge } = account;
+  const hasBadges = useAtomValue(serverEnvironment.hasAccountBadgesAtom(environmentId));
   return (
-    <SubagentAvatar
-      {...props}
-      driver={providerDriver ?? (remote === undefined ? driver : undefined)}
-      displayName={displayName}
-      iconUrl={iconUrl}
-      accentColor={accentColor}
-      showBadge={showBadge}
-      anyInstanceBadge={anyInstanceBadge}
-    />
+    <span
+      aria-hidden
+      className={cn(
+        "relative inline-flex shrink-0 items-center justify-center",
+        // The inset keeps the logo where a centered 16px icon sits in the 24px timeline column.
+        plain && showBadge ? "h-6 min-w-6 pl-1" : "size-6",
+        !plain && "rounded-full border border-border/70 bg-muted ring-2 ring-background",
+        // Room for the account tab, so the next stacked avatar does not cover it.
+        showBadge && !plain && "mr-5",
+      )}
+    >
+      <ProviderInstanceIcon
+        {...account}
+        badgePlacement={plain ? "inline" : "corner"}
+        size="compact"
+        className="z-auto"
+        iconClassName={plain ? "size-4" : "size-3.5"}
+        indicatorBackground={plain ? "var(--background)" : "var(--card)"}
+      />
+      {status ? (
+        <span
+          className={cn(
+            "absolute -right-px size-2 rounded-full ring-2 ring-background",
+            hasBadges || showBadge ? "-top-px" : "-bottom-px",
+            subagentStatusVisual(status).dotClass,
+          )}
+        />
+      ) : null}
+    </span>
   );
 }
 

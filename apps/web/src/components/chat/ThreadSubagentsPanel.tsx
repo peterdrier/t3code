@@ -6,8 +6,6 @@ import {
   sideThreadKindOf,
   type SideThreadOpenIntent,
 } from "@t3tools/client-runtime/side-thread";
-import { resolveModelLabel } from "@t3tools/client-runtime/model-label";
-import { resolveProvidersForCwd } from "@t3tools/client-runtime/providerSkills";
 import { threadKey } from "@t3tools/client-runtime/state/entities";
 import {
   formatSubagentDisplayTitle,
@@ -34,7 +32,6 @@ import type {
   OrchestrationV2Subagent,
   OrchestrationV2ThreadShell,
 } from "@t3tools/contracts/orchestrationV2";
-import type { ServerProvider } from "@t3tools/contracts/server";
 import { deriveSubagentElapsedMs } from "@t3tools/shared/orchestrationTiming";
 import { LegendList } from "@legendapp/list/react";
 import { useNavigate } from "@tanstack/react-router";
@@ -67,10 +64,7 @@ import {
   useReopenedRemoteTasks,
   useServerConfigs,
 } from "~/state/entities";
-import {
-  useEnvironmentConnected,
-  useEnvironmentProvidersIgnoringCheckedAt,
-} from "~/state/environments";
+import { useEnvironmentConnected } from "~/state/environments";
 import { useLinkedThreadOpener } from "~/state/linkedThreadView";
 import { orchestrationEnvironment } from "~/state/orchestration";
 import { useEnvironmentQuery } from "~/state/query";
@@ -89,6 +83,7 @@ import { Spinner } from "../ui/spinner";
 import { toastManager } from "../ui/toast";
 import { Tooltip, TooltipPopup, TooltipProvider, TooltipTrigger } from "../ui/tooltip";
 import { AgentElapsed, WorkflowMemberElapsed } from "./AgentElapsed";
+import { useModelLabel } from "./ModelLabel";
 import { SubagentTooltipContent } from "./SubagentTooltipContent";
 import { phaseElapsed } from "./ThreadLineageWorkflowRow";
 import { ThreadRelationshipIcon, threadRelationshipStatusLabel } from "./ThreadRelationshipIcon";
@@ -114,8 +109,6 @@ interface PanelCtxValue {
   > | null;
   readonly currentProject: ReturnType<typeof useProjects>[number] | undefined;
   readonly projectsById: ReadonlyMap<string, ReturnType<typeof useProjects>[number]>;
-  readonly providersByInstanceId: ReadonlyMap<string, ServerProvider>;
-  readonly providersByEnvironment: ReadonlyMap<string, ReadonlyArray<ServerProvider>>;
   readonly openSurfaceIds: ReadonlySet<string>;
   readonly workflowMemberDescendants: ReadonlyMap<
     ThreadId,
@@ -384,9 +377,6 @@ function RemoteSubagentRow(props: {
       gt`Subagent`,
   );
   const opener = useLinkedThreadOpener(ctx.threadRef, remoteChild, title);
-  const provider = ctx.providersByEnvironment
-    .get(remoteChild.environmentId)
-    ?.find((entry) => entry.instanceId === subagent.providerInstanceId);
   const preview = formatCompactPreview(subagentDetailPreview(subagent));
 
   return (
@@ -398,7 +388,6 @@ function RemoteSubagentRow(props: {
           <EnvironmentSubagentAvatar
             environmentId={ctx.threadRef.environmentId}
             providerInstanceId={subagent.providerInstanceId}
-            driver={provider?.driver}
             remote={remoteChild}
             status={row.status}
           />
@@ -464,6 +453,27 @@ function SubagentRowItem(props: {
     ctx.expandedWorkflows.get(row.key) ?? (workflowGroup !== null && row.subtreeActive);
   const phaseOpen = ctx.openPhases.get(row.key);
 
+  const metadataSelection =
+    subagent?.modelSelection ?? (subagent?.model?.trim() ? undefined : childShell?.modelSelection);
+  const providerInstanceId =
+    metadataSelection?.instanceId ?? subagent?.providerInstanceId ?? childShell?.providerInstanceId;
+  const childProject =
+    childShell?.projectId !== undefined ? ctx.projectsById.get(childShell.projectId) : undefined;
+  const cwd = resolveSubagentCwd({
+    parentThread: ctx.currentThread,
+    childThread: childShell,
+    parentProject: ctx.currentProject,
+    childProject,
+  });
+  const modelLabel = useModelLabel(
+    providerInstanceId && {
+      environmentId: ctx.threadRef.environmentId,
+      cwd,
+      selection: { ...metadataSelection, instanceId: providerInstanceId },
+      reportedModel: subagent?.model,
+    },
+  )?.name;
+
   if (subagent?.remoteChild !== undefined) {
     return (
       <RemoteSubagentRow row={row} subagent={{ ...subagent, remoteChild: subagent.remoteChild }} />
@@ -476,28 +486,6 @@ function SubagentRowItem(props: {
       nonEmptyTitle(subagent?.title) ??
       (subagent && subagent.prompt.trim().length > 0 ? promptTitle(subagent.prompt) : null) ??
       gt`Subagent`,
-  );
-  const metadataSelection =
-    subagent?.modelSelection ?? (subagent?.model?.trim() ? undefined : childShell?.modelSelection);
-  const providerInstanceId =
-    metadataSelection?.instanceId ?? subagent?.providerInstanceId ?? childShell?.providerInstanceId;
-  const provider =
-    providerInstanceId !== undefined
-      ? ctx.providersByInstanceId.get(providerInstanceId)
-      : undefined;
-  const driver = provider?.driver ?? subagent?.driver;
-  const childProject =
-    childShell?.projectId !== undefined ? ctx.projectsById.get(childShell.projectId) : undefined;
-  const cwd = resolveSubagentCwd({
-    parentThread: ctx.currentThread,
-    childThread: childShell,
-    parentProject: ctx.currentProject,
-    childProject,
-  });
-  const { name: modelLabel } = resolveModelLabel(
-    provider && resolveProvidersForCwd([provider], cwd)[0],
-    subagent?.model,
-    metadataSelection,
   );
   const branchLabel =
     childShell?.branch && childShell.branch !== ctx.currentThread?.branch
@@ -563,7 +551,7 @@ function SubagentRowItem(props: {
                     <EnvironmentSubagentAvatar
                       environmentId={ctx.threadRef.environmentId}
                       providerInstanceId={providerInstanceId}
-                      driver={driver}
+                      driver={subagent?.driver}
                       status={member.status}
                     />
                   ) : null
@@ -612,7 +600,7 @@ function SubagentRowItem(props: {
                         providerInstanceId={providerInstanceId}
                         origin="provider_native"
                         modelSelection={workflowMemberModelSelection(member, providerInstanceId)}
-                        driver={driver}
+                        driver={subagent?.driver}
                         elapsed={
                           <WorkflowMemberElapsed
                             environmentId={ctx.threadRef.environmentId}
@@ -653,17 +641,12 @@ function SubagentRowItem(props: {
             <EnvironmentSubagentAvatar
               environmentId={ctx.threadRef.environmentId}
               providerInstanceId={providerInstanceId}
-              driver={driver}
+              driver={subagent?.driver}
               status={status}
             />
           ) : (
             <span className="flex size-6 shrink-0 items-center justify-center rounded-full border border-border/70 bg-muted">
-              <ThreadRelationshipIcon
-                driver={driver}
-                provider={provider}
-                fallbackIcon={BotIcon}
-                status={status}
-              />
+              <ThreadRelationshipIcon environmentId={ctx.threadRef.environmentId} status={status} />
             </span>
           )
         }
@@ -723,7 +706,7 @@ function SubagentRowItem(props: {
                 providerInstanceId={providerInstanceId}
                 origin={subagent.origin}
                 modelSelection={metadataSelection}
-                driver={driver}
+                driver={subagent.driver}
                 elapsed={
                   hasElapsed ? (
                     <AgentElapsed environmentId={ctx.threadRef.environmentId} agent={timing} />
@@ -877,7 +860,6 @@ function EnabledThreadSubagentsPanel({ threadRef }: { readonly threadRef: Scoped
   const projection = useQuietThreadProjection(threadRef)?.projection ?? null;
   const currentShell = useQuietThreadShell(threadRef);
   const descendantShells = useDescendantSubagentShells(threadRef);
-  const providersByEnvironment = useEnvironmentProvidersIgnoringCheckedAt();
   const hiddenKeys = useHiddenThreadKeys();
   const allProjects = useProjects();
   const reopenedRemoteTasks = useReopenedRemoteTasks(threadRef);
@@ -925,11 +907,6 @@ function EnabledThreadSubagentsPanel({ threadRef }: { readonly threadRef: Scoped
   const projectsById = new Map<string, ReturnType<typeof useProjects>[number]>();
   for (const project of allProjects) {
     if (project.environmentId === environmentId) projectsById.set(project.id, project);
-  }
-  const providers = providersByEnvironment.get(environmentId);
-  const providersByInstanceId = new Map<string, ServerProvider>();
-  for (const provider of providers ?? []) {
-    providersByInstanceId.set(provider.instanceId, provider);
   }
   const openInMain = (targetThreadId: ThreadId) => {
     if (targetThreadId === threadId) return;
@@ -1007,8 +984,6 @@ function EnabledThreadSubagentsPanel({ threadRef }: { readonly threadRef: Scoped
               ? projectsById.get(currentThread.projectId)
               : undefined,
           projectsById,
-          providersByInstanceId,
-          providersByEnvironment,
           openSurfaceIds: new Set(openSurfaces.map((surface) => surface.id)),
           workflowMemberDescendants: overview.workflowMemberDescendants,
           stoppingId,
