@@ -22,6 +22,7 @@ import {
   PlayIcon,
   GitBranchIcon,
   PlusIcon,
+  SquarePenIcon,
   Trash2Icon,
 } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";
@@ -110,6 +111,7 @@ import {
 } from "../../state/environments";
 import {
   useDestinationThreadShells,
+  useProject,
   useProjects,
   useQuietThreadShellSelector,
   useThreadModelSelection,
@@ -119,7 +121,7 @@ import { linkedThreadRouteParams } from "../../linkedThreadSurface";
 import { useLinkedThreadOpen } from "../../state/linkedThreadView";
 import { useThreadTitle } from "../../state/threadTitles";
 import { threadReferenceRef } from "@t3tools/client-runtime/thread-origin";
-import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { environmentAtomList, environmentIdsKey } from "../../state/environmentAtomList";
 import { usePaginatedBranches, useThreadSearch } from "../../state/queries";
 import { formatEnvironmentQueryError, useEnvironmentQuery } from "../../state/query";
@@ -161,6 +163,7 @@ import { Menu, MenuTrigger, MenuPopup, MenuItem, MenuSeparator } from "../ui/men
 import { ToggleGroup, Toggle } from "../ui/toggle-group";
 import { Empty, EmptyHeader, EmptyTitle, EmptyDescription, EmptyMedia } from "../ui/empty";
 import { Skeleton } from "../ui/skeleton";
+import { ModelLabel } from "../chat/ModelLabel";
 import { ProviderModelPicker } from "../chat/ProviderModelPicker";
 import { TraitsPicker } from "../chat/TraitsPicker";
 import { createModelSelection } from "@t3tools/shared/model";
@@ -988,6 +991,14 @@ function ScheduledTaskRow({
   const [deliveriesOpen, setDeliveriesOpen] = useState(false);
   const isWebhook = task.schedule.type === "webhook";
   const runStatus = reportedScheduledRunStatus(task);
+  const threadMode = scheduledTaskThreadMode(task);
+  const DestinationIcon = threadMode === "new_thread" ? SquarePenIcon : MessageSquareIcon;
+  const project = useProject(scopeProjectRef(environmentId, task.projectId));
+  const boundModelSelection = useThreadModelSelection(
+    task.threadId === null ? null : scopeThreadRef(environmentId, task.threadId),
+  );
+  // Bound runs use the thread's current model, not the one saved with the task.
+  const modelSelection = task.threadId === null ? task.modelSelection : boundModelSelection;
   const toggle = useAtomCommand(serverEnvironment.setScheduledTaskEnabled, {
     label: "scheduled task enabled",
   });
@@ -1065,12 +1076,26 @@ function ScheduledTaskRow({
               {messages(RUN_STATUS_LABELS[runStatus])}
             </Badge>
           ) : null}
-          {task.threadId !== null && scheduledTaskThreadMode(task) !== "new_thread" ? (
-            <ScheduledTaskThreadLink
+          {modelSelection ? (
+            <ModelLabel
+              showEffort
+              defaultEffort
               environmentId={environmentId}
-              reference={{ threadId: task.threadId }}
+              cwd={project?.workspaceRoot}
+              selection={modelSelection}
             />
           ) : null}
+          <span className="inline-flex min-w-0 items-center gap-1">
+            <DestinationIcon aria-hidden className="size-3 shrink-0" />
+            {task.threadId !== null && threadMode !== "new_thread" ? (
+              <ScheduledTaskThreadLink
+                environmentId={environmentId}
+                reference={{ threadId: task.threadId }}
+              />
+            ) : (
+              messages(THREAD_MODE_LABELS[threadMode])
+            )}
+          </span>
           {task.createdFrom && task.createdFrom.threadId !== task.threadId ? (
             <span className="inline-flex min-w-0 items-center gap-1">
               <T>

@@ -36,6 +36,7 @@ import {
 import {
   DEFAULT_VARIANT_CHOICE_ID,
   getModelSelectionStringOptionValue,
+  getProviderOptionCurrentValue,
   getProviderOptionStatedValue,
   withLegacyUltracodeEffort,
 } from "@t3tools/shared/model";
@@ -346,11 +347,15 @@ export const REASONING_EFFORT_OPTION_IDS: ReadonlyArray<string> = [
 const isDefaultEffort = (value: string | undefined) =>
   !value || value === "default" || value === DEFAULT_VARIANT_CHOICE_ID;
 
-/** The effort a selection states, by the picker's label or, where the catalog has none, as saved. */
+/**
+ * The effort a selection states, by the picker's label or, where the catalog has none, as saved.
+ * `defaultEffort` names the model's own when it states none.
+ */
 export function formatModelSelectionEffort(
   selection: ModelSelection,
   model: ServerProviderModel | undefined,
   reportedSelection?: ModelSelection | null,
+  defaultEffort = false,
 ): string | null {
   const descriptors = model?.capabilities?.optionDescriptors ?? [];
   const options = withLegacyUltracodeEffort(descriptors, selection.options);
@@ -367,7 +372,9 @@ export function formatModelSelectionEffort(
   ];
   for (const descriptor of reasoningDescriptors) {
     const labelOf = (id: unknown) => descriptor.options.find((option) => option.id === id)?.label;
-    const value = getProviderOptionStatedValue(descriptor.id, current, reportedSelection);
+    const value =
+      getProviderOptionStatedValue(descriptor.id, current, reportedSelection) ??
+      (defaultEffort ? getProviderOptionCurrentValue(descriptor, current) : undefined);
     if (typeof value === "boolean") continue;
     const label =
       labelOf(value) ?? (isDefaultEffort(value) ? labelOf(DEFAULT_VARIANT_CHOICE_ID) : value);

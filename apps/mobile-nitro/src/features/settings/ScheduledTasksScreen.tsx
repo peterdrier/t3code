@@ -44,6 +44,7 @@ import {
   type ScheduledTask,
   type ScheduledTaskThreadMode,
   type ScheduledTaskUpsertInput,
+  scheduledTaskThreadMode,
 } from "@t3tools/contracts/scheduledTask";
 import {
   resolveProjectProviderInstanceEnabled,
@@ -73,6 +74,7 @@ import { SegmentedControl } from "../../ui/SegmentedControl.tsx";
 import { Switch } from "../../ui/Switch.tsx";
 import { useTheme } from "../../ui/theme.ts";
 import { copyText, pickDate, showAlert } from "../../ui/uikit.ts";
+import { ModelLabel } from "../modelPicker/ModelLabel.tsx";
 import { openModelPickerForDraft, RUNTIME_MODE_CHOICES } from "../modelPicker/ModelPicker.tsx";
 import { buildModelOptions, findModelOption } from "../modelPicker/modelOptions.ts";
 import { ActionRow, Note, SettingsPage, TextBlock, ValueRow } from "./controls.tsx";
@@ -167,6 +169,60 @@ function taskSummary(
     : schedule;
 }
 
+/** What a task runs on, and whether that is one thread or a new one each time. */
+function ScheduledTaskRunInfo(props: {
+  readonly environmentId: EnvironmentId;
+  readonly task: ScheduledTask;
+}) {
+  const { environmentId, task } = props;
+  const m = useMessages();
+  const theme = useTheme();
+  const project = useAtomValue(
+    environmentProjects.projectAtom({ environmentId, projectId: task.projectId }),
+  );
+  const thread = useScheduledTaskThread(environmentId, task.threadId);
+  // Bound runs use the thread's current model, not the one saved with the task.
+  const modelSelection = task.threadId === null ? task.modelSelection : thread?.modelSelection;
+  const threadMode = scheduledTaskThreadMode(task);
+  return (
+    <View
+      layout={{
+        flexDirection: "row",
+        flexWrap: "wrap",
+        alignItems: "center",
+        gap: 4,
+        columnGap: 12,
+      }}
+    >
+      {modelSelection ? (
+        <ModelLabel
+          environmentId={environmentId}
+          cwd={project?.workspaceRoot}
+          selection={modelSelection}
+          defaultEffort
+          surfaceColor={theme.groupedCard}
+        />
+      ) : null}
+      <View layout={{ flexDirection: "row", alignItems: "center", gap: 6, flexShrink: 1 }}>
+        <Icon
+          name={threadMode === "new_thread" ? "square.and.pencil" : "bubble.left"}
+          size={12}
+          color={theme.muted}
+        />
+        <Text
+          fontSize={13}
+          color={theme.muted}
+          numberOfLines={1}
+          iosRenderer="label"
+          layout={{ flexShrink: 1 }}
+        >
+          {thread?.title.trim() || m(THREAD_MODE_LABELS[threadMode])}
+        </Text>
+      </View>
+    </View>
+  );
+}
+
 function EnvironmentTasks(props: { readonly target: SettingsTarget; readonly now: number }) {
   const m = useMessages();
   const locale = useLocale();
@@ -246,6 +302,7 @@ function EnvironmentTasks(props: { readonly target: SettingsTarget; readonly now
             <Text fontSize={14} color={theme.secondary} numberOfLines={2}>
               {taskSummary(task, data?.timeZone, props.now, m, locale)}
             </Text>
+            <ScheduledTaskRunInfo environmentId={environmentId} task={task} />
             {task.blockedByPolicy ? (
               <Text fontSize={14} color={theme.secondary} numberOfLines={2}>
                 {task.blockedByPolicy}

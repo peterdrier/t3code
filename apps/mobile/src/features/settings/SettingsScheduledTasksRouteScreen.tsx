@@ -67,6 +67,7 @@ import {
   EnvironmentMachineSymbol,
   ENVIRONMENT_MACHINE_SYMBOLS,
 } from "../../components/EnvironmentMachineSymbol";
+import { ModelLabel } from "../../components/ModelLabel";
 import { Menu } from "../../components/ui/Menu";
 import type { ComposerEditorSelection } from "../../components/ComposerEditor";
 import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScrollView";
@@ -81,7 +82,7 @@ import { tryCopyTextWithHaptic } from "../../lib/copyTextWithHaptic";
 import { usePreparedConnection } from "../../state/session";
 import { buildModelOptions } from "../../lib/modelOptions";
 import { withImplicitFastModeSelection } from "../../lib/providerOptions";
-import { useProjects, useEnvironmentServerConfig } from "../../state/entities";
+import { useEnvironmentServerConfig, useProject, useProjects } from "../../state/entities";
 import { useEnvironmentQuery } from "../../state/query";
 import { usePaginatedBranches } from "../../state/queries";
 import { serverEnvironment } from "../../state/server";
@@ -1609,6 +1610,45 @@ function WebhookScheduleDetails({
   );
 }
 
+/** What a task runs on, and whether that is one thread or a new one each time. */
+function ScheduledTaskRunInfo({
+  environmentId,
+  task,
+}: {
+  readonly environmentId: EnvironmentId;
+  readonly task: ScheduledTask;
+}) {
+  const m = useMessages();
+  const project = useProject({ environmentId, projectId: task.projectId });
+  const thread = useScheduledTaskThread(environmentId, task.threadId);
+  // Bound runs use the thread's current model, not the one saved with the task.
+  const modelSelection = task.threadId === null ? task.modelSelection : thread?.modelSelection;
+  const threadMode = scheduledTaskThreadMode(task);
+  return (
+    <View className="flex-row flex-wrap items-center gap-x-3 gap-y-1">
+      {modelSelection ? (
+        <ModelLabel
+          environmentId={environmentId}
+          cwd={project?.workspaceRoot}
+          selection={modelSelection}
+          defaultEffort
+          surfaceClassName="border-grouped-card"
+        />
+      ) : null}
+      <View className="min-w-0 shrink flex-row items-center gap-1.5">
+        <SymbolView
+          name={threadMode === "new_thread" ? "square.and.pencil" : "bubble.left"}
+          size={12}
+          tintColorClassName="accent-icon-muted"
+        />
+        <Text className="min-w-0 shrink text-xs text-foreground-muted" numberOfLines={1}>
+          {thread?.title.trim() || m(THREAD_MODE_LABELS[threadMode])}
+        </Text>
+      </View>
+    </View>
+  );
+}
+
 function EnvironmentTasks({
   environment,
   now,
@@ -1730,6 +1770,7 @@ function EnvironmentTasks({
                     ? gt`${{ schedule: describeSchedule(task, tasks.data?.timeZone, m, locale) }} · ${{ nextRun: formatNextScheduledTaskRun(task.nextRunAt, now, m) }}`
                     : describeSchedule(task, tasks.data?.timeZone, m, locale)}
               </Text>
+              <ScheduledTaskRunInfo environmentId={environmentId} task={task} />
               {task.blockedByPolicy ? (
                 <Text className="text-sm text-foreground-muted" numberOfLines={2}>
                   {task.blockedByPolicy}

@@ -73,6 +73,7 @@ export function resolveModelLabel(
   reportedModel: string | null | undefined,
   selection?: LabelSelection | null,
   reportedSelection?: ModelSelection | null,
+  defaultEffort?: boolean,
 ) {
   const requested = reportedModel?.trim() || selection?.model?.trim();
   if (!requested) return { name: null, effort: null, speed: null, catalogModel: undefined };
@@ -99,6 +100,7 @@ export function resolveModelLabel(
         picked,
         catalogModel,
         reportedSelection && { ...reportedSelection, model: slugOf(reportedSelection.model) ?? "" },
+        defaultEffort,
       ),
     speed: picked && selectedSpeed(catalogModel, picked),
     /** Undefined for a model the account doesn't list. */
@@ -124,6 +126,8 @@ export interface ModelLabelTarget {
   readonly reportedModel?: string | null | undefined;
   /** Options the provider said it ran with, for those the selection leaves unset. */
   readonly reportedSelection?: ModelSelection | null | undefined;
+  /** For what runs next: names the model's own effort when none was picked, as the composer does. */
+  readonly defaultEffort?: boolean | undefined;
   /** A project's own provider config can add models only its folder lists. */
   readonly cwd?: string | null | undefined;
   /** Draws the logo when the environment no longer has the account. */
@@ -186,7 +190,13 @@ export function createModelLabelAtoms(
       };
       return {
         account,
-        ...resolveModelLabel(provider, target.reportedModel, selection, target.reportedSelection),
+        ...resolveModelLabel(
+          provider,
+          target.reportedModel,
+          selection,
+          target.reportedSelection,
+          target.defaultEffort,
+        ),
       };
     }).pipe(Atom.withEquality(Equal.equals), Atom.withLabel("model-label")),
   );

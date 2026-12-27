@@ -16,10 +16,13 @@ const TEXT_LAYOUT = { flexShrink: 1 } as const;
 /** Which account and model something runs on, looked up by its environment and selection. */
 export function ModelLabel({
   mode = "row",
+  surfaceColor,
   ...target
 }: ModelLabelTarget & {
   /** "control" looks like the composer's, "row" also names the account, "inline" does on a tap. */
   mode?: "control" | "row" | "inline" | "logo";
+  /** Rings the account badge in the colour behind it. */
+  surfaceColor?: string;
 }) {
   const theme = useTheme();
   const m = useMessages();
@@ -35,7 +38,7 @@ export function ModelLabel({
       accentColor={account.accentColor}
       showBadge={account.showBadge}
       badgeText={account.badgeText}
-      surfaceColor={mode === "control" ? theme.cardAlt : theme.screen}
+      surfaceColor={surfaceColor ?? (mode === "control" ? theme.cardAlt : theme.screen)}
     />
   );
   if (mode === "logo") return logo;

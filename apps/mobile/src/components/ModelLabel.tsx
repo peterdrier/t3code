@@ -11,10 +11,13 @@ import * as Dialog from "./ui/Dialog";
 /** Which account and model something runs on, looked up by its environment and selection. */
 export function ModelLabel({
   mode = "row",
+  surfaceClassName,
   ...target
 }: ModelLabelTarget & {
   /** "control" looks like the composer's, "row" also names the account, "inline" does on a tap. */
   mode?: "control" | "row" | "inline" | "logo";
+  /** Rings the account badge in the colour behind it. */
+  surfaceClassName?: string;
 }) {
   const gt = useGT();
   const { account, name, effort } = useAtomValue(serverEnvironment.modelLabelAtom(target));
@@ -29,7 +32,9 @@ export function ModelLabel({
       accentColor={account.accentColor}
       showBadge={account.showBadge}
       badgeText={account.badgeText}
-      surfaceClassName={mode === "control" ? "border-card-alt" : "border-screen"}
+      surfaceClassName={
+        surfaceClassName ?? (mode === "control" ? "border-card-alt" : "border-screen")
+      }
     />
   );
   if (mode === "logo") return logo;

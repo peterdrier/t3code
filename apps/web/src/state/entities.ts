@@ -246,24 +246,22 @@ export function useQuietThreadShellSelector<A>(
   );
 }
 
-const selectShellModelInstanceId = (shell: EnvironmentThreadShell | null) =>
-  shell === null ? null : shell.modelSelection.instanceId;
-const selectShellModel = (shell: EnvironmentThreadShell | null) =>
-  shell === null ? null : shell.modelSelection.model;
+const selectShellModelSelection = (shell: EnvironmentThreadShell | null) =>
+  shell === null ? null : shell.modelSelection;
 
 /** A thread's model. The shell can leave the thread out; its family read still carries the row. */
-export function useThreadModelSelection(
-  ref: ScopedThreadRef | null,
-): Pick<ModelSelection, "instanceId" | "model"> | null {
-  const instanceId = useQuietThreadShellSelector(ref, selectShellModelInstanceId);
-  const model = useQuietThreadShellSelector(ref, selectShellModel);
+export function useThreadModelSelection(ref: ScopedThreadRef | null): ModelSelection | null {
+  const selection = useQuietThreadShellSelector(ref, selectShellModelSelection);
   const family = useEnvironmentQuery(
-    ref !== null && instanceId === null
+    ref !== null && selection === null
       ? threadFamilies.familyAtom(ref.environmentId, ref.threadId)
       : null,
   );
-  if (instanceId !== null && model !== null) return { instanceId, model };
-  return family.data?.threads.find((row) => row.id === ref?.threadId)?.modelSelection ?? null;
+  return (
+    selection ??
+    family.data?.threads.find((row) => row.id === ref?.threadId)?.modelSelection ??
+    null
+  );
 }
 
 /** The thread's `{ projectId, worktreePath }`, holding through non-workspace shell changes. */
