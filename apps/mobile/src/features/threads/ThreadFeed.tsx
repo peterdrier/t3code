@@ -2649,7 +2649,6 @@ function renderFeedEntry(
         cwd={props.workspaceRoot}
         projectedItem={entry.activities[0]!.projectedItem}
         iconColor={iconSubtleColor}
-        surfaceColor={props.screenColor}
       />
     );
   }
@@ -5707,7 +5706,6 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
                       cwd={props.workspaceRoot}
                       endpoints={props.pendingHandoff}
                       iconColor={iconSubtleColor}
-                      surfaceColor={screenColor}
                       label={gt`Context handoff pending`}
                     />
                   ) : null}

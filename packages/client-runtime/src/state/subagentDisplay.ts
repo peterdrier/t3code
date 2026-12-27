@@ -1,14 +1,13 @@
-import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { OrchestrationProjectShell } from "@t3tools/contracts/orchestrationProject";
 import type {
+  OrchestrationV2Subagent,
   OrchestrationV2TurnItemStatus,
   OrchestrationV2ThreadShell,
 } from "@t3tools/contracts/orchestrationV2";
-import type { ServerProvider } from "@t3tools/contracts/server";
 import { fileDisplayName } from "@t3tools/shared/path";
 import { graphemeCutIndex, trimCutPrefix } from "@t3tools/shared/String";
-import { resolveModelLabel } from "../modelLabel.ts";
-import { resolveProvidersForCwd } from "../providerSkills.ts";
+import type { ModelLabelTarget } from "../modelLabel.ts";
 import { isTerminalSubagentStatus } from "./subagentRuntime.ts";
 import { mSource, msg, plural, part } from "gt-i18n";
 import type { M } from "gt-i18n";
@@ -96,25 +95,26 @@ interface SubagentWorkspaceInput {
     | undefined;
 }
 
-export function resolveSubagentMetadata(
-  input: SubagentWorkspaceInput & {
-    readonly model: string | null;
-    /** What the provider says ran, when that isn't the model asked for. */
-    readonly executedModel?: string | undefined;
-    readonly modelSelection?: Pick<ModelSelection, "model"> | undefined;
-    readonly provider?: Pick<ServerProvider, "driver" | "models"> | null | undefined;
+/**
+ * How to look up a subagent's model label. A linked environment's task runs on an account there,
+ * and its own driver is only a "remote" label.
+ */
+export function subagentModelLabelTarget(
+  environmentId: EnvironmentId,
+  subagent: Pick<OrchestrationV2Subagent, "providerInstanceId"> & {
+    readonly [Key in "driver" | "model" | "modelSelection" | "remoteChild"]?:
+      | OrchestrationV2Subagent[Key]
+      | undefined;
   },
-  resolve: M = mSource,
-) {
-  const label = resolveModelLabel(
-    input.provider,
-    input.executedModel ?? input.model,
-    input.modelSelection?.model,
-  );
+  cwd?: string,
+): ModelLabelTarget {
+  const { model, modelSelection, providerInstanceId, remoteChild, driver } = subagent;
   return {
-    modelLabel: label?.name ?? resolve(msg("Not reported")),
-    modelSlug: label?.slug ?? null,
-    workspace: resolveSubagentWorkspace(input, resolve),
+    environmentId: remoteChild?.environmentId ?? environmentId,
+    selection: { ...modelSelection, instanceId: providerInstanceId },
+    reportedModel: model,
+    driver: remoteChild ? undefined : driver,
+    cwd,
   };
 }
 
@@ -126,13 +126,6 @@ export function resolveSubagentCwd(input: SubagentWorkspaceInput): string | unde
     input.parentThread?.worktreePath ??
     input.parentProject?.workspaceRoot
   );
-}
-
-export function resolveSubagentProvider<P extends ServerProvider>(
-  provider: P | undefined,
-  input: SubagentWorkspaceInput,
-): P | undefined {
-  return provider && resolveProvidersForCwd([provider], resolveSubagentCwd(input))[0];
 }
 
 /** The project and checkout a subagent works in, where they differ from its parent's. */

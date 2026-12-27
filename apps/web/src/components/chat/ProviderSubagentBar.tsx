@@ -1,3 +1,4 @@
+import { useAtomValue } from "@effect/atom-react";
 import { toServerClock } from "@t3tools/client-runtime/clock";
 import {
   formatProviderSubagentStatus,
@@ -11,9 +12,9 @@ import { ArrowUpLeftIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { tickTextContent } from "~/lib/tickTextContent";
-import { useModelLabel } from "~/state/modelLabel";
+import { serverEnvironment } from "~/state/server";
 import { Button } from "../ui/button";
-import { ModelLabelView } from "./ModelLabel";
+import { ModelLabel } from "./ModelLabel";
 import {
   ReadOnlyComposerBar,
   ReadOnlyComposerLead,
@@ -33,12 +34,13 @@ export function ProviderSubagentBar(props: {
   const gt = useGT();
   const messages = useMessages();
   const live = status !== null && isOrchestrationV2WorkActive(status.status);
-  const { account, name, effort } = useModelLabel({
+  const target = {
     environmentId,
     cwd: props.cwd,
     selection: props.modelSelection,
     reportedSelection: props.reportedModelSelection,
-  });
+  };
+  const { name, effort } = useAtomValue(serverEnvironment.modelLabelAtom(target));
   const modelDescription = [name, effort].filter(Boolean).join(", ");
   const announcement = formatProviderSubagentStatus(
     status === null ? null : { ...status, startedAt: null },
@@ -69,9 +71,7 @@ export function ProviderSubagentBar(props: {
       }
     >
       <ReadOnlyComposerLead>
-        <ModelLabelView className="gap-2" account={account} effort={effort}>
-          {name}
-        </ModelLabelView>
+        <ModelLabel {...target} showEffort />
       </ReadOnlyComposerLead>
       <ReadOnlyComposerStatus
         ref={tickTextContent(

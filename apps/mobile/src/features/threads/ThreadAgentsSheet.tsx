@@ -42,7 +42,7 @@ import type { TreeRowProps, TreeRowStop } from "../../components/ui/TreeRow.type
 import { cn } from "../../lib/cn";
 import { LIST_SECTION_RADIUS } from "../../components/ui/ListSection";
 import { NativeScrollView } from "../../native/NativeScrollViewMarker";
-import { useEnvironmentServerConfig, useProjects, useQuietThreadShell } from "../../state/entities";
+import { useProjects, useQuietThreadShell } from "../../state/entities";
 import {
   environmentThreadDetails,
   environmentThreadShells,
@@ -50,11 +50,7 @@ import {
 } from "../../state/threads";
 import { useThreadListActions } from "../home/useThreadListActions";
 import { InspectorSheetContext } from "../layout/workspace-inspector-sheet";
-import {
-  buildSubagentProviderLookup,
-  SubagentMetadataSegments,
-  type SubagentProviderLookup,
-} from "./SubagentRow";
+import { SubagentMetadataSegments } from "./SubagentRow";
 import { SUBAGENT_TONE_TEXT_CLASS, SubagentStatusDot } from "./SubagentStatusDot";
 import { resolveSubagentRowPresentation } from "./threadAgentsPresentation";
 import { useVisibleElapsedClock } from "./use-visible-second-clock";
@@ -321,10 +317,8 @@ export function ThreadAgentsSheet(props: ThreadAgentsSheetProps) {
   const subagentsSource = useAtomValue(environmentThreadDetails.subagentsSourceAtom(target));
   const descendantShells = useAtomValue(environmentThreadShells.descendantSubagentsAtom(target));
   const parentShell = useQuietThreadShell(target)?.source ?? null;
-  const serverConfig = useEnvironmentServerConfig(target.environmentId);
   const allProjects = useProjects();
 
-  const providerLookup = buildSubagentProviderLookup(serverConfig);
   const projectsById = new Map<ProjectId, OrchestrationProjectShell>();
   for (const project of allProjects) {
     if (project.environmentId === target.environmentId) {
@@ -412,7 +406,6 @@ export function ThreadAgentsSheet(props: ThreadAgentsSheetProps) {
     environmentId: target.environmentId,
     reach,
     tickSeconds: hasLiveAgent,
-    providerLookup,
     parentShell,
     shellsById,
     projectsById,
@@ -519,7 +512,6 @@ type AgentTreeContext = {
   readonly environmentId: EnvironmentId;
   readonly reach: ReturnType<typeof useLinkedThreadReach>;
   readonly tickSeconds: boolean;
-  readonly providerLookup: SubagentProviderLookup;
   readonly parentShell: OrchestrationV2ThreadShell | null;
   readonly shellsById: ReadonlyMap<ThreadId, OrchestrationV2ThreadShell>;
   readonly projectsById: ReadonlyMap<ProjectId, OrchestrationProjectShell>;
@@ -690,7 +682,6 @@ function AgentRowBody(props: {
             environmentId={tree.environmentId}
             subagent={displaySubagent}
             hoisted={{
-              providerLookup: tree.providerLookup,
               parentShell: tree.shellsById.get(row.parentThreadId) ?? tree.parentShell,
               childShell: row.childShell,
               projectsById: tree.projectsById,

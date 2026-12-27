@@ -51,7 +51,7 @@ import { GuestMessageName, guestBubbleClassName } from "../chat/guestMessageStyl
 import type { MessagesTimelineHistoryControls } from "../chat/MessagesTimeline";
 import { ReadOnlyThreadTimeline } from "../chat/ReadOnlyThreadTimeline";
 import { OwnerMessageAuthorContext } from "../chat/TimelineRowParts";
-import { ModelLabelView } from "../chat/ModelLabel";
+import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
 import { getDisplayModelName, getTriggerDisplayModelName } from "../chat/providerIconUtils";
 import type { TimelineRow } from "../chat/timelineRowContext";
 import { GuestHtmlRender } from "./GuestHtmlRender";
@@ -585,13 +585,17 @@ function GuestModelLabel({ model }: { readonly model: GuestThreadModel }) {
       aria-label={gt`Model: ${{ model: fullLabel }}`}
       className="pointer-events-none min-w-0 shrink"
     >
-      <ModelLabelView
-        account={model.driver ? { driverKind: model.driver, displayName: label } : null}
-      >
-        <span className="min-w-0 truncate" data-chat-provider-model-picker-label="true">
-          {label}
-        </span>
-      </ModelLabelView>
+      {model.driver === null ? null : (
+        <ProviderInstanceIcon
+          driverKind={model.driver}
+          displayName={label}
+          className="size-4"
+          iconClassName="size-4"
+        />
+      )}
+      <span className="min-w-0 truncate" data-chat-provider-model-picker-label="true">
+        {label}
+      </span>
     </ComposerControl>
   );
 }

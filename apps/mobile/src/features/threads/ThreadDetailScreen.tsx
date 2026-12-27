@@ -101,11 +101,7 @@ import {
   providerGoalControls,
 } from "@t3tools/client-runtime/state/thread-execution";
 import { resolveSubagentPillSegment } from "@t3tools/client-runtime/state/thread-subagents";
-import {
-  formatSubagentEffort,
-  type ProviderSubagentStatus,
-} from "@t3tools/client-runtime/state/thread-execution";
-import { resolveModelLabel } from "@t3tools/client-runtime/model-label";
+import type { ProviderSubagentStatus } from "@t3tools/client-runtime/state/thread-execution";
 import { getQueuedRunEdit, type QueuedRunEdit } from "../../state/queued-run-edit";
 import type { FollowUpBehavior } from "../../lib/followUpBehavior";
 import type { ActiveTurnComposerAction } from "@t3tools/client-runtime/state/composer-dispatch";
@@ -171,7 +167,6 @@ import {
 } from "../../state/use-composer-drafts";
 import type { AttachPreviewFile } from "../../lib/mediaActionsSource";
 import type { ComposerMediaSource } from "../../lib/composerImages";
-import { serverConfigForCwd } from "../../lib/modelOptions";
 import { RenderErrorBoundary, RenderFailureView } from "../../components/RenderErrorBoundary";
 import {
   ANDROID_READING_MAX_WIDTH,
@@ -1540,16 +1535,6 @@ function ThreadDetailBody(
       : isSplitLayout
         ? CHAT_CONTENT_MAX_WIDTH
         : undefined;
-  const providerSubagentProvider = serverConfigForCwd(
-    props.serverConfig,
-    props.threadCwd ?? props.projectWorkspaceRoot,
-  )?.providers.find(
-    (provider) => provider.instanceId === props.selectedThread.modelSelection.instanceId,
-  );
-  const providerSubagentModel = resolveModelLabel(
-    providerSubagentProvider,
-    props.selectedThread.modelSelection.model,
-  );
   const workspaceContentWidth = useWorkspaceContentWidth();
   // Clearing animated width can retain the unfolded width after Android resumes folded.
   const composerWidthStyle = useAnimatedStyle(() =>
@@ -2288,24 +2273,12 @@ function ThreadDetailBody(
                       }}
                     >
                       <ProviderSubagentBar
-                        provider={providerSubagentProvider ?? null}
-                        modelLabel={providerSubagentModel?.name ?? ""}
-                        effortLabel={formatSubagentEffort({
-                          modelSlug: providerSubagentModel?.slug ?? null,
-                          modelSelection: props.selectedThread.modelSelection,
-                          provider: providerSubagentProvider,
-                          reportedSelection: reportedModelSelection,
-                        })}
                         environmentId={props.environmentId}
+                        threadId={props.selectedThread.id}
+                        cwd={props.threadCwd ?? props.projectWorkspaceRoot}
+                        modelSelection={props.selectedThread.modelSelection}
+                        reportedModelSelection={reportedModelSelection}
                         status={props.providerSubagentStatus ?? null}
-                        inspect={
-                          providerSubagentProvider?.driver === "antigravity"
-                            ? {
-                                environmentId: props.environmentId,
-                                threadId: props.selectedThread.id,
-                              }
-                            : null
-                        }
                         onOpenParent={
                           props.selectedThread.lineage.parentThreadId === null
                             ? null

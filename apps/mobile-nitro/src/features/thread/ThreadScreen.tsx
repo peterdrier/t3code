@@ -39,8 +39,6 @@ import {
   deriveThreadActivityRun,
   deriveThreadRuntime,
   deriveThreadStructureRuntime,
-  deriveReportedModelSelection,
-  formatSubagentEffort,
   isBackgroundWorkRefusal,
   threadRuntimeHasInterruptibleRun,
 } from "@t3tools/client-runtime/state/thread-execution";
@@ -71,7 +69,6 @@ import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import type { ThreadGuestMessage } from "@t3tools/contracts/guestShare";
 import { isProviderNativeSubagentThread } from "@t3tools/contracts/orchestrationV2";
 import { imageMimeType } from "@t3tools/shared/image";
-import { resolveModelLabel } from "@t3tools/client-runtime/model-label";
 import { voiceMessageDuration } from "@t3tools/shared/speech";
 import { videoMimeType } from "@t3tools/shared/video";
 import * as DateTime from "effect/DateTime";
@@ -1211,7 +1208,6 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
           runlessWorkStartedAt: null,
           activeWorkStartedAt: null,
           providerSubagentStatus: null,
-          reportedModelSelection: null,
         };
       }
       const latestRun = deriveThreadActivityRun(projection, providers ?? undefined);
@@ -1223,28 +1219,12 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
         activeWorkStartedAt:
           resolveThreadWorkingStartedAt({ latestRun, runtime }) ?? runlessWorkStartedAt,
         providerSubagentStatus: deriveProviderSubagentStatus(projection),
-        reportedModelSelection: deriveReportedModelSelection(projection),
       };
     },
     [providers],
   );
-  const {
-    latestRun,
-    runlessWorkStartedAt,
-    activeWorkStartedAt,
-    providerSubagentStatus,
-    reportedModelSelection,
-  } = useAtomValue(environmentThreadDetails.structureValueAtom(threadRef, selectActivity));
-
-  const providerSubagentProvider =
-    isProviderSubagent && shell
-      ? (providers?.find((candidate) => candidate.instanceId === shell.modelSelection.instanceId) ??
-        null)
-      : null;
-  const providerSubagentModel = resolveModelLabel(
-    providerSubagentProvider,
-    shell?.modelSelection.model,
-  );
+  const { latestRun, runlessWorkStartedAt, activeWorkStartedAt, providerSubagentStatus } =
+    useAtomValue(environmentThreadDetails.structureValueAtom(threadRef, selectActivity));
 
   const title = shell?.title ?? params.title;
   // A running git action shows here, like apps/mobile's progress toast.
@@ -1481,21 +1461,11 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
             <ThreadHandoffCard thread={shell} />
             <ChildThreadApprovals threadRef={threadRef} />
             <ProviderSubagentBar
-              provider={providerSubagentProvider}
-              modelLabel={providerSubagentModel?.name ?? ""}
-              effortLabel={formatSubagentEffort({
-                modelSlug: providerSubagentModel?.slug ?? null,
-                modelSelection: shell.modelSelection,
-                provider: providerSubagentProvider,
-                reportedSelection: reportedModelSelection,
-              })}
               environmentId={environmentId}
+              threadId={threadId}
+              cwd={cwd}
+              modelSelection={shell.modelSelection}
               status={providerSubagentStatus}
-              inspect={
-                providerSubagentProvider?.driver === "antigravity"
-                  ? { environmentId, threadId }
-                  : null
-              }
               onOpenParent={
                 shell.lineage.parentThreadId === null
                   ? null

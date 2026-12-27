@@ -1,9 +1,10 @@
 import { useAtomValue } from "@effect/atom-react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
-import { resolveProviderInstanceDisplayName } from "@t3tools/client-runtime/state/provider-instance-display";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
+import { subagentModelLabelTarget } from "@t3tools/client-runtime/state/subagent-display";
 import {
   workflowMemberCachedLabel,
+  workflowMemberModelSelection,
   type RuntimeSubagent,
   type SubagentWorkflowGroup,
 } from "@t3tools/client-runtime/state/subagentRuntime";
@@ -21,21 +22,19 @@ import { Icon } from "../../ui/Icon.tsx";
 import { Pressable } from "../../ui/Pressable.tsx";
 import { useTheme } from "../../ui/theme.ts";
 import { TREE_TEXT_INSET, TreeCard, TreeRow, type TreeRowProps } from "../../ui/TreeRow.tsx";
+import { ModelLabel } from "../modelPicker/ModelLabel.tsx";
 import {
   MetaElapsed,
   MetaSeparator,
   MetaText,
-  SubagentProviderSegment,
   SubagentStatusDot,
   toneColor,
-  useSubagentProvider,
-  type SubagentProvider,
 } from "./SubagentMeta.tsx";
 import {
   nextWorkflowSelection,
   resolveSubagentRowPresentation,
   workflowMemberDetail,
-  workflowMemberMetadata,
+  workflowMemberSpeed,
   workflowRail,
   type WorkflowRailTone,
 } from "./threadAgentsPresentation.ts";
@@ -67,8 +66,6 @@ export function ThreadWorkflowGroup(props: {
   const { group } = props;
   const theme = useTheme();
   const m = useMessages();
-  // Members run on the workflow's provider instance.
-  const provider = useSubagentProvider(props.environmentId, props.subagent);
   const [localSelected, setLocalSelected] = useState<string | null>(null);
   const isControlled = props.selectedPhase !== undefined;
   const selected = isControlled ? props.selectedPhase : localSelected;
@@ -189,7 +186,7 @@ export function ThreadWorkflowGroup(props: {
               <WorkflowMemberRow
                 environmentId={props.environmentId}
                 member={member}
-                provider={provider}
+                workflow={props.subagent}
                 stem={
                   hasDescendants
                     ? { active: descendants.some((descendant) => descendant.subtreeActive) }
@@ -209,7 +206,7 @@ export function ThreadWorkflowGroup(props: {
 function WorkflowMemberRow(props: {
   readonly environmentId: EnvironmentId;
   readonly member: RuntimeSubagent;
-  readonly provider: SubagentProvider;
+  readonly workflow: OrchestrationV2Subagent;
   readonly stem: TreeRowProps["stem"];
   readonly onOpen: (threadId: ThreadId, title: string) => void;
 }) {
@@ -234,11 +231,13 @@ function WorkflowMemberRow(props: {
     m,
   );
   const { detail, error } = workflowMemberDetail(member);
-  const metadata = workflowMemberMetadata(member, props.provider.provider, m);
-  const labels = [metadata.model, metadata.effort].filter((value) => value !== null);
-  const providerName = props.provider.provider
-    ? resolveProviderInstanceDisplayName(props.provider.provider)
-    : null;
+  const speed = workflowMemberSpeed(member);
+  // Members run on the workflow's account.
+  const target = subagentModelLabelTarget(props.environmentId, {
+    ...props.workflow,
+    model: member.model,
+    modelSelection: workflowMemberModelSelection(member, props.workflow.providerInstanceId),
+  });
   return (
     <TreeRow
       level={0}
@@ -258,17 +257,13 @@ function WorkflowMemberRow(props: {
           ) : (
             <MetaElapsed environmentId={props.environmentId} timing={member} />
           )}
-          {providerName !== null || labels.length > 0 ? (
+          <MetaSeparator />
+          <ModelLabel {...target} />
+          {speed === null ? null : (
             <>
               <MetaSeparator />
-              <SubagentProviderSegment provider={props.provider} labels={labels} />
-            </>
-          ) : null}
-          {metadata.speed === null ? null : (
-            <>
-              <MetaSeparator />
-              <MetaText color={metadata.fast ? theme.warning : theme.muted}>
-                {metadata.speed}
+              <MetaText color={member.speed === "fast" ? theme.warning : theme.muted}>
+                {speed}
               </MetaText>
             </>
           )}

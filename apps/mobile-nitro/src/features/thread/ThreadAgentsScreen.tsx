@@ -39,7 +39,6 @@ import { useInspectorPane } from "../../navigation/splitView.ts";
 import type { DetailRoutes } from "../../routes.ts";
 import { environmentPresentations } from "../../state/environments.ts";
 import { peerLinkEnvironment } from "../../state/peerLinks.ts";
-import { serverEnvironment } from "../../state/server.ts";
 import {
   environmentProjects,
   environmentThreadDetails,
@@ -62,12 +61,10 @@ import {
 import { confirmDeleteThread } from "../home/threadListActions.ts";
 import { QueuedPill } from "./QueueSheet.tsx";
 import {
-  buildSubagentProviderLookup,
   MetaElapsed,
   MetaSeparator,
   MetaText,
   SubagentMetadataSegments,
-  type SubagentProviderLookup,
   SubagentStatusDot,
   toneColor,
 } from "./SubagentMeta.tsx";
@@ -252,7 +249,6 @@ function agentSections(rows: ReadonlyArray<ThreadSubagentOverviewRow>): AgentSec
 type AgentTreeContext = {
   readonly environmentId: EnvironmentId;
   readonly reach: ReturnType<typeof useLinkedThreadReach>;
-  readonly providerLookup: SubagentProviderLookup;
   readonly parentShell: OrchestrationV2ThreadShell | null;
   readonly shellsById: ReadonlyMap<ThreadId, OrchestrationV2ThreadShell>;
   readonly projectsById: ReadonlyMap<ProjectId, OrchestrationProjectShell>;
@@ -410,7 +406,6 @@ function AgentRowBody(props: {
             environmentId={environmentId}
             subagent={displaySubagent}
             hoisted={{
-              providerLookup: tree.providerLookup,
               parentShell: tree.shellsById.get(row.parentThreadId) ?? tree.parentShell,
               childShell: row.childShell,
               projectsById: tree.projectsById,
@@ -473,10 +468,8 @@ export function ThreadAgentsScreen(props?: { readonly inspector?: ThreadAgentsIn
   const descendantShells = useAtomValue(environmentThreadShells.descendantSubagentsAtom(threadRef));
   const parentShell =
     useAtomValue(environmentThreadShells.quietThreadShellAtom(threadRef))?.source ?? null;
-  const serverConfig = useAtomValue(serverEnvironment.configValueAtom(threadRef.environmentId));
   const allProjects = useAtomValue(environmentProjects.projectsAtom);
 
-  const providerLookup = useMemo(() => buildSubagentProviderLookup(serverConfig), [serverConfig]);
   const projectsById = useMemo(() => {
     const map = new Map<ProjectId, OrchestrationProjectShell>();
     for (const project of allProjects) {
@@ -580,7 +573,6 @@ export function ThreadAgentsScreen(props?: { readonly inspector?: ThreadAgentsIn
   const tree: AgentTreeContext = {
     environmentId: threadRef.environmentId,
     reach,
-    providerLookup,
     parentShell,
     shellsById,
     projectsById,

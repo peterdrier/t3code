@@ -23,11 +23,14 @@ import { useMediaQuery } from "../../hooks/useMediaQuery";
 import { ModelPickerContent, resolveModelPickerSelectedModel } from "./ModelPickerContent";
 import { retainedModelWhileProviderLocked } from "./ProviderModelPicker.logic";
 import { ChatGptSharingControl } from "./ChatGptSharingControl";
-import { modelLabelAccount } from "../../state/modelLabel";
-import { ModelLabelView } from "./ModelLabel";
+import { ModelLabelLogo } from "./ModelLabel";
 import { ProviderInstanceIcon } from "./ProviderInstanceIcon";
 import { ModelEsque, getDisplayModelName, getTriggerDisplayModelName } from "./providerIconUtils";
-import type { ProviderInstanceEntry } from "../../providerInstances";
+import {
+  resolveProviderInstanceInitials,
+  shouldShowInstanceBadge,
+  type ProviderInstanceEntry,
+} from "../../providerInstances";
 import { ComposerControl, type ComposerControlSize } from "./ComposerControl";
 import { takeOpenTarget, useComposerMenuProps } from "./composerEventScope";
 import { shortcutLabelForCommand } from "../../keybindings";
@@ -436,40 +439,37 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
                 </span>
               ) : null}
             </span>
+          ) : activeEntry && props.triggerLabel === undefined ? (
+            // Narrow compacted composers hide the provider icon before truncating the name.
+            <span data-chat-provider-model-picker-icon className="contents">
+              <ModelLabelLogo
+                account={{
+                  ...activeEntry,
+                  badge: shouldShowInstanceBadge(activeEntry, props.instanceEntries)
+                    ? resolveProviderInstanceInitials(activeEntry, props.instanceEntries)
+                    : null,
+                }}
+                className={props.activeProviderIconClassName}
+                indicatorBackground={props.instanceIndicatorBackground ?? "var(--contrast-input)"}
+              />
+            </span>
           ) : null}
-          <ModelLabelView
-            className={cn("flex-1", size === "xs" && "gap-1")}
-            account={
-              activeEntry && !selectedEntries && props.triggerLabel === undefined
-                ? modelLabelAccount(activeEntry, props.instanceEntries)
-                : null
-            }
-            logoClassName={props.activeProviderIconClassName}
-            indicatorBackground={props.instanceIndicatorBackground ?? "var(--contrast-input)"}
-            effort={
-              <>
-                {props.triggerSuffix}
-                {selectedModel?.isUnavailable &&
-                !selectedEntries &&
-                props.triggerLabel === undefined ? (
-                  <Badge variant="outline" size="sm">
-                    <T context="badge on a model that cannot be selected">Unavailable</T>
-                  </Badge>
-                ) : null}
-              </>
-            }
-          >
-            {props.isComposerOwned ? (
-              <span {...triggerTextProps}>{triggerText}</span>
-            ) : (
-              <SharedTooltipTrigger
-                render={<span {...triggerTextProps} />}
-                label={triggerTooltipContent}
-              >
-                {triggerText}
-              </SharedTooltipTrigger>
-            )}
-          </ModelLabelView>
+          {props.isComposerOwned ? (
+            <span {...triggerTextProps}>{triggerText}</span>
+          ) : (
+            <SharedTooltipTrigger
+              render={<span {...triggerTextProps} />}
+              label={triggerTooltipContent}
+            >
+              {triggerText}
+            </SharedTooltipTrigger>
+          )}
+          {props.triggerSuffix}
+          {selectedModel?.isUnavailable && !selectedEntries && props.triggerLabel === undefined ? (
+            <Badge variant="outline" size="sm">
+              <T context="badge on a model that cannot be selected">Unavailable</T>
+            </Badge>
+          ) : null}
         </span>
       </PopoverTrigger>
       <PopoverPopup

@@ -1,10 +1,10 @@
+import { useAtomValue } from "@effect/atom-react";
 import { useGT } from "gt-react";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import * as Option from "effect/Option";
 import * as Atom from "effect/reactivity/Atom";
 
-import { useModelLabel } from "~/state/modelLabel";
 import { serverEnvironment } from "~/state/server";
 import { contextChipAccentWithHueOf } from "~/themePalette";
 import { ContextChipPopover } from "../contextChipParts";
@@ -48,30 +48,21 @@ export function ModelMentionChip(props: {
   const { model } = props;
   // Typed by anyone in a message, so it can be longer than an ID may be. It is only looked up.
   const instanceId = props.instanceId as ProviderInstanceId;
-  const details = useModelLabel(
-    props.environmentId
-      ? { environmentId: props.environmentId, selection: { instanceId, model } }
-      : null,
+  const { account, catalogModel } = useAtomValue(
+    serverEnvironment.modelLabelAtom({
+      environmentId: props.environmentId,
+      selection: { instanceId, model },
+    }),
   );
   // Only a model the account lists by this exact slug becomes a chip.
-  if (!details?.account || details.catalogModel?.slug !== model) return props.source;
-  const { account, catalogModel } = details;
+  if (catalogModel?.slug !== model) return props.source;
   const label = getDisplayModelName(catalogModel);
   const accent = logoAccent(account.driverKind);
   return (
     <ContextChipPopover
       kind="neutral"
       accent={accent}
-      icon={
-        <ProviderInstanceIcon
-          driverKind={account.driverKind}
-          displayName={account.displayName}
-          acpRegistryAgentId={account.acpRegistryAgentId}
-          acpRegistryIconUrl={account.acpRegistryIconUrl}
-          className="z-auto"
-          iconClassName="size-[1em]"
-        />
-      }
+      icon={<ProviderInstanceIcon {...account} className="z-auto" iconClassName="size-[1em]" />}
       label={label}
       accessibleLabel={gt`Model ${{ label }}`}
       copyMarkdown={props.source}

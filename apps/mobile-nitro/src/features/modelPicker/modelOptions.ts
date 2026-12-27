@@ -1,5 +1,4 @@
-import { resolveModelLabel } from "@t3tools/client-runtime/model-label";
-import { resolveModelShortName } from "@t3tools/client-runtime/provider-clients";
+import { getTriggerDisplayModelName, resolveModelLabel } from "@t3tools/client-runtime/model-label";
 import { resolveProviderInstanceDisplayName } from "@t3tools/client-runtime/state/provider-instance-display";
 import type { ProjectId } from "@t3tools/contracts/baseSchemas";
 import { isManagedDriverAllowed } from "@t3tools/contracts/managedPolicy";
@@ -73,7 +72,7 @@ export function selectedModelName(config: ServerConfig | null, selection: ModelS
   const provider = config?.providers.find(
     (candidate) => candidate.instanceId === selection?.instanceId,
   );
-  return resolveModelLabel(provider, selection?.model)?.name ?? null;
+  return resolveModelLabel(provider, selection?.model).name;
 }
 
 /**
@@ -162,11 +161,7 @@ function computeModelOptions(
       options.set(key, {
         key,
         label: model.name,
-        shortName:
-          resolveModelShortName(
-            model,
-            isProviderDriverKind(provider.driver) ? provider.driver : null,
-          ) ?? model.name,
+        shortName: getTriggerDisplayModelName(model, provider.driver),
         providerKey: provider.instanceId,
         providerLabel,
         providerIconUrl: provider.iconUrl ?? null,

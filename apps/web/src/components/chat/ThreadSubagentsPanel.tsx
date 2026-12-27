@@ -6,11 +6,12 @@ import {
   sideThreadKindOf,
   type SideThreadOpenIntent,
 } from "@t3tools/client-runtime/side-thread";
+import { resolveModelLabel } from "@t3tools/client-runtime/model-label";
+import { resolveProvidersForCwd } from "@t3tools/client-runtime/providerSkills";
 import { threadKey } from "@t3tools/client-runtime/state/entities";
 import {
   formatSubagentDisplayTitle,
-  resolveSubagentMetadata,
-  resolveSubagentProvider,
+  resolveSubagentCwd,
   subagentCardDetail,
   subagentDetailPreview,
   summarizeSubagentStatuses,
@@ -487,23 +488,17 @@ function SubagentRowItem(props: {
   const driver = provider?.driver ?? subagent?.driver;
   const childProject =
     childShell?.projectId !== undefined ? ctx.projectsById.get(childShell.projectId) : undefined;
-  const workspace = {
+  const cwd = resolveSubagentCwd({
     parentThread: ctx.currentThread,
     childThread: childShell,
     parentProject: ctx.currentProject,
     childProject,
-  };
-  const metadata = resolveSubagentMetadata(
-    {
-      model: subagent?.model ?? null,
-      executedModel: subagent?.executedModel,
-      modelSelection: metadataSelection,
-      provider: resolveSubagentProvider(provider, workspace),
-      ...workspace,
-    },
-    m,
+  });
+  const { name: modelLabel } = resolveModelLabel(
+    provider && resolveProvidersForCwd([provider], cwd)[0],
+    subagent?.model,
+    metadataSelection,
   );
-  const modelLabel = metadata.modelSlug !== null ? metadata.modelLabel : null;
   const branchLabel =
     childShell?.branch && childShell.branch !== ctx.currentThread?.branch
       ? childShell.branch
@@ -724,7 +719,7 @@ function SubagentRowItem(props: {
               <SubagentTooltipContent
                 environmentId={ctx.threadRef.environmentId}
                 title={title}
-                model={subagent.executedModel ?? subagent.model}
+                model={subagent.model ?? null}
                 providerInstanceId={providerInstanceId}
                 origin={subagent.origin}
                 modelSelection={metadataSelection}

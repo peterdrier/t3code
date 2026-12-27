@@ -15,8 +15,7 @@ import {
   resolveWorkflowOpening,
   workflowMemberModelSelection,
 } from "./subagentRuntime.ts";
-import { resolveSubagentMetadata } from "./subagentDisplay.ts";
-import { formatSubagentEffort } from "./threadExecution.ts";
+import { resolveModelLabel } from "../modelLabel.ts";
 
 const at = (iso: string) => DateTime.makeUnsafe(iso);
 
@@ -110,12 +109,7 @@ describe("projectedSubagentsToRuntime workflow expansion", () => {
       ],
     };
     const modelSelection = workflowMemberModelSelection(settled!, instanceId);
-    const { modelSlug } = resolveSubagentMetadata({
-      model: settled!.model,
-      modelSelection,
-      provider,
-    });
-    expect(formatSubagentEffort({ modelSlug, modelSelection, provider })).toBe("xhigh");
+    expect(resolveModelLabel(provider, settled!.model, modelSelection).effort).toBe("xhigh");
   });
 
   it("labels a reported ID outside the catalog by its catalog selection", () => {
@@ -145,16 +139,12 @@ describe("projectedSubagentsToRuntime workflow expansion", () => {
       model: "gemini-4-neon",
       options: [{ id: "thought_level", value: "high" }],
     };
-    const { modelLabel, modelSlug } = resolveSubagentMetadata({
-      model: "gemini-4-neon-high",
-      modelSelection,
-      provider,
+    expect(resolveModelLabel(provider, "gemini-4-neon-high", modelSelection)).toMatchObject({
+      name: "Neon",
+      effort: "High",
+      catalogModel: { slug: "gemini-4-neon" },
     });
-    expect([modelLabel, modelSlug]).toEqual(["Neon", "gemini-4-neon"]);
-    expect(formatSubagentEffort({ modelSlug, modelSelection, provider })).toBe("High");
-    expect(resolveSubagentMetadata({ model: "gemini-4-neon-high", provider }).modelSlug).toBe(
-      "gemini-4-neon-high",
-    );
+    expect(resolveModelLabel(provider, "gemini-4-neon-high").catalogModel).toBeUndefined();
   });
 
   it.each(["completed"] as const)(

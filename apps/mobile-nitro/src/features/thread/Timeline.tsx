@@ -9,6 +9,7 @@ import {
 import { voiceMessageDuration } from "@t3tools/shared/speech";
 import { formatMessageTimestamp } from "@t3tools/shared/messageTimestamp";
 import { commandNotificationLabel } from "@t3tools/shared/toolActivity";
+import { subagentModelLabelTarget } from "@t3tools/client-runtime/state/subagent-display";
 import { notificationChildThreadId } from "@t3tools/client-runtime/state/thread-execution";
 import {
   type SubagentThreadTarget,
@@ -82,7 +83,7 @@ import type { DraftAttachment } from "../../state/composerAttachments.ts";
 import { orchestrationEnvironment } from "../../state/orchestration.ts";
 import { projectEnvironment } from "../../state/projects.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
-import { useScheduledTaskTitle } from "../../state/server.ts";
+import { serverEnvironment, useScheduledTaskTitle } from "../../state/server.ts";
 import { environmentThreadDetails, environmentThreadShells } from "../../state/threads.ts";
 import { Button } from "../../ui/Button.tsx";
 import { Icon } from "../../ui/Icon.tsx";
@@ -91,6 +92,7 @@ import { Pressable } from "../../ui/Pressable.tsx";
 import { Shimmer } from "../../ui/Shimmer.tsx";
 import { colorWithAlpha, type Theme, useTheme } from "../../ui/theme.ts";
 import { alert, prompt } from "../../ui/uikit.ts";
+import { ModelLabelLogo } from "../modelPicker/ModelLabel.tsx";
 import { AgentRequestCard, isAgentRequestActivityGroup } from "./AgentRequestCards.tsx";
 import { VoiceMessage } from "./AttachmentStrip.tsx";
 import {
@@ -131,7 +133,7 @@ import {
   isMediaAttachment,
   UserMessageMedia,
 } from "./MessageAttachments.tsx";
-import { SubagentProviderMark, useSubagentProvider, SubagentStatusDot } from "./SubagentMeta.tsx";
+import { SubagentStatusDot } from "./SubagentMeta.tsx";
 import { resolveSubagentRowPresentation } from "./threadAgentsPresentation.ts";
 import { useTimelineEmbedWidth } from "./embedWidth.ts";
 import { type WorktreeSetupCardProps, WorktreeSetupFoldChip } from "./WorktreeSetupCard.tsx";
@@ -662,7 +664,7 @@ const AutomationMessage = memo(function AutomationMessage(props: {
   const theme = useTheme();
   const styles = getTimelineThemeStyles(theme);
   const m = useMessages();
-  const { threadRef, toggleRow } = useActions();
+  const { threadRef, workspaceRoot, toggleRow } = useActions();
   const { message } = props.entry;
   const mediaWidth = Math.max(0, useTimelineEmbedWidth() - 40);
   const bubbleViews = useState(() => new Map<string, NativeView>())[0];
@@ -752,6 +754,7 @@ const AutomationMessage = memo(function AutomationMessage(props: {
         {modelSwitch ? (
           <ThreadModelSwitchNote
             environmentId={threadRef.environmentId}
+            cwd={workspaceRoot}
             modelSwitch={modelSwitch}
           />
         ) : null}
@@ -785,7 +788,7 @@ const UserMessage = memo(function UserMessage(props: {
   const theme = useTheme();
   const styles = getTimelineThemeStyles(theme);
   const m = useMessages();
-  const { threadRef } = useActions();
+  const { threadRef, workspaceRoot } = useActions();
   const { message } = props.entry;
   const navigation = useNavigation<StackNavigationProp<DetailRoutes>>();
   // The column right of USER_OUTER_LAYOUT's 56 pt inset.
@@ -806,6 +809,7 @@ const UserMessage = memo(function UserMessage(props: {
           <View layout={MOVED_NOTE_LAYOUT}>
             <ThreadModelSwitchNote
               environmentId={threadRef.environmentId}
+              cwd={workspaceRoot}
               modelSwitch={modelSwitch}
             />
           </View>
@@ -946,6 +950,7 @@ const UserMessage = memo(function UserMessage(props: {
         {modelSwitch ? (
           <ThreadModelSwitchNote
             environmentId={threadRef.environmentId}
+            cwd={workspaceRoot}
             modelSwitch={modelSwitch}
           />
         ) : null}
@@ -1944,12 +1949,9 @@ function AgentMark(props: {
   item: Extract<OrchestrationV2ProjectedTurnItem["item"], { type: "subagent" }>;
 }) {
   const { threadRef } = useActions();
-  return (
-    <SubagentProviderMark
-      provider={useSubagentProvider(threadRef.environmentId, props.item)}
-      size={16}
-    />
-  );
+  const target = subagentModelLabelTarget(threadRef.environmentId, props.item);
+  const { account } = useAtomValue(serverEnvironment.modelLabelAtom(target));
+  return <ModelLabelLogo account={account} size={16} />;
 }
 
 function Subagents({
@@ -2059,7 +2061,7 @@ const ActivityGroup = memo(function ActivityGroup(props: {
 }) {
   const { entry } = props;
   const m = useMessages();
-  const { threadRef } = useActions();
+  const { threadRef, workspaceRoot } = useActions();
   const first = entry.activities[0];
   if (first === undefined) return null;
   const expanded = new Set(props.row.expandedRowIds);
@@ -2068,6 +2070,7 @@ const ActivityGroup = memo(function ActivityGroup(props: {
     return (
       <ThreadHandoffRow
         environmentId={threadRef.environmentId}
+        cwd={workspaceRoot}
         projectedItem={first.projectedItem}
       />
     );

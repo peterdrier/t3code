@@ -7,12 +7,12 @@ import {
   type AtomCommandResult,
 } from "@t3tools/client-runtime/state/runtime";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import type {
   WorkflowQuestion,
   WorkflowRun,
   WorkflowRunReference,
 } from "@t3tools/contracts/workflow";
-import { formatModelSlugName } from "@t3tools/shared/model";
 import { formatDuration } from "@t3tools/shared/orchestrationTimingCopy";
 import {
   getMessages,
@@ -25,6 +25,7 @@ import {
   part as gtPart,
   plural,
 } from "gt-react";
+import * as Atom from "effect/reactivity/Atom";
 import {
   ArrowLeftIcon,
   ArrowUpRightIcon,
@@ -56,13 +57,13 @@ import { useQuietThreadShellSelector, useThreadModelSelection } from "../../stat
 import { useFormattingLocale } from "../../i18n/I18nProvider";
 import { type MessageResolver } from "../../i18n/messages";
 import { useEnvironmentQuery } from "../../state/query";
-import { providersIgnoringCheckedAtAtom, serverEnvironment } from "../../state/server";
+import { serverEnvironment } from "../../state/server";
 import { useEnvironmentSessionId } from "../../state/session";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { textDirection } from "../../textDirection";
 import { formatRelativeTimeLabel } from "@t3tools/client-runtime/relative-time";
 import ChatMarkdown from "../ChatMarkdown";
-import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
+import { ModelLabelLogo } from "../chat/ModelLabel";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { stackedThreadToast, toastManager } from "../ui/toast";
@@ -1268,6 +1269,18 @@ const selectWorkflowAgentLiveStatus = (shell: EnvironmentThreadShell | null) => 
   return "working";
 };
 
+const noModelLabel = Atom.make(null);
+
+/** The model a step's agent runs on, or null until its thread is known. */
+function useThreadModelLabel(threadRef: ScopedThreadRef | null) {
+  const selection = useThreadModelSelection(threadRef);
+  return useAtomValue(
+    threadRef && selection
+      ? serverEnvironment.modelLabelAtom({ environmentId: threadRef.environmentId, selection })
+      : noModelLabel,
+  );
+}
+
 function WorkflowBeatRow({
   environmentId,
   beat,
@@ -1306,17 +1319,10 @@ function WorkflowBeatRow({
     beat.kind === "agent" && beat.thread !== null
       ? scopeThreadRef(threadEnvironmentId, ThreadId.make(beat.thread.threadId))
       : null;
-  const modelSelection = useThreadModelSelection(threadRef);
-  const modelInstanceId = modelSelection?.instanceId ?? null;
-  const modelSlug = under || said === null ? (modelSelection?.model ?? null) : null;
+  const label = useThreadModelLabel(threadRef);
   const liveStatus = useQuietThreadShellSelector(
     under ? threadRef : null,
     selectWorkflowAgentLiveStatus,
-  );
-  const provider = useAtomValue(providersIgnoringCheckedAtAtom(threadEnvironmentId), (providers) =>
-    modelInstanceId === null
-      ? undefined
-      : providers.find((candidate) => candidate.instanceId === modelInstanceId),
   );
   const answer = beat.kind === "ask" ? workflowAnswer(beat.result) : null;
   const sessionId = useEnvironmentSessionId(environmentId);
@@ -1333,7 +1339,6 @@ function WorkflowBeatRow({
   // A question waits on a person until its step ends, answered or not; the list of open
   // questions drops it a moment before the step reports done.
   const needsYou = (under && (asks || beat.kind === "ask")) || agentAsks !== null;
-  const model = modelSlug === null ? null : formatModelSlugName(modelSlug);
   const verb = (() => {
     if (!under) return null;
     if (agentAsks !== null) return agentAsks;
@@ -1407,19 +1412,14 @@ function WorkflowBeatRow({
       enters={beat.startMs > openedAtMs}
       draw={!under && beat.endMs > openedAtMs}
       lead={
-        beat.kind === "agent" && provider !== undefined ? (
-          <ProviderInstanceIcon
-            driverKind={provider.driver}
-            displayName={provider.displayName ?? provider.instanceId}
-            accentColor={provider.accentColor}
-            size="compact"
-          />
+        label !== null ? (
+          <ModelLabelLogo account={label.account} size="compact" />
         ) : beat.kind === "run" ? (
           <WorkflowChip name={beat.childRun?.workflow ?? beat.name} />
         ) : undefined
       }
       name={beat.childRun?.title ?? beat.name}
-      note={beat.kind === "agent" && (under || said === null) ? model : null}
+      note={under || said === null ? (label?.name ?? null) : null}
       verb={verb}
       verbTone={
         needsYou
@@ -1792,17 +1792,10 @@ function WorkflowAgentCard({
     beat.thread === null
       ? null
       : scopeThreadRef(threadEnvironmentId, ThreadId.make(beat.thread.threadId));
-  const modelSelection = useThreadModelSelection(threadRef);
-  const modelInstanceId = modelSelection?.instanceId ?? null;
-  const modelSlug = modelSelection?.model ?? null;
+  const label = useThreadModelLabel(threadRef);
   const liveStatus = useQuietThreadShellSelector(
     under ? threadRef : null,
     selectWorkflowAgentLiveStatus,
-  );
-  const provider = useAtomValue(providersIgnoringCheckedAtAtom(threadEnvironmentId), (providers) =>
-    modelInstanceId === null
-      ? undefined
-      : providers.find((candidate) => candidate.instanceId === modelInstanceId),
   );
   const length = formatDuration(elapsedOf(beat), m);
   const summary = workflowAgentSummary(beat);
@@ -1817,7 +1810,7 @@ function WorkflowAgentCard({
           ? gt`starting`
           : gt`working`;
   const sub = [
-    modelSlug === null ? null : formatModelSlugName(modelSlug),
+    label?.name ?? null,
     liveWord,
     length,
     beat.attempts > 1 ? nthTry(beat.attempts, m) : null,
@@ -1829,18 +1822,13 @@ function WorkflowAgentCard({
     <FeedCard label={beat.name}>
       <CardHead
         mark={
-          provider === undefined ? (
+          label === null ? (
             <BotIcon
               aria-hidden
               className={cn("size-4", under ? "text-info-foreground" : "text-muted-foreground")}
             />
           ) : (
-            <ProviderInstanceIcon
-              driverKind={provider.driver}
-              displayName={provider.displayName ?? provider.instanceId}
-              accentColor={provider.accentColor}
-              size="compact"
-            />
+            <ModelLabelLogo account={label.account} size="compact" />
           )
         }
         name={beat.name}

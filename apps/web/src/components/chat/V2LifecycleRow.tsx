@@ -33,7 +33,6 @@ import {
   type HandoffTimelineRun,
   resolveModelSwitchLabel,
 } from "@t3tools/client-runtime/handoff";
-import { resolveProvidersForCwd } from "@t3tools/client-runtime/providerSkills";
 import {
   formatSubagentDisplayTitle,
   subagentCardDetail,
@@ -65,17 +64,15 @@ import {
 
 import { Spinner } from "../ui/spinner";
 import { Tooltip, TooltipTrigger } from "../ui/tooltip";
-import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import {
   brandProviderInstanceEntries,
   deriveProviderInstanceEntries,
   hasInstanceBadge,
   shouldShowInstanceBadge,
 } from "../../providerInstances";
-import { useModelLabel } from "../../state/modelLabel";
 import { formatShortTimestamp } from "../../timestampFormat";
-import { ModelLabelView } from "./ModelLabel";
-import { ProviderInstanceIcon, providerTextColor } from "./ProviderInstanceIcon";
+import { ModelLabel } from "./ModelLabel";
+import { ProviderInstanceIcon } from "./ProviderInstanceIcon";
 import { cn } from "~/lib/utils";
 import { ThreadNameLink } from "./ThreadNameLink";
 import { TimelineSystemDivider } from "./TimelineSystemDivider";
@@ -816,7 +813,7 @@ export function useModelSwitchNote(
     modelSwitch ? providersIgnoringCheckedAtAtom(environmentId) : noSwitchProviders,
   );
   if (!modelSwitch) return null;
-  const label = resolveModelSwitchLabel(modelSwitch, resolveProvidersForCwd(providers, cwd));
+  const label = resolveModelSwitchLabel(modelSwitch, providers, cwd);
   if (label === null) return null;
   return (
     <span className="min-w-0 text-end text-xs text-muted-foreground wrap-break-word">{label}</span>
@@ -857,7 +854,12 @@ export function HandoffRow(props: {
               key={`${endpoint.instanceId}:${endpoint.model ?? ""}`}
               className="inline-flex min-w-0 items-center"
             >
-              <HandoffEndpoint environmentId={environmentId} cwd={cwd} {...endpoint} />
+              <ModelLabel
+                mode="inline"
+                environmentId={environmentId}
+                cwd={cwd}
+                selection={endpoint}
+              />
               {index < fromEndpoints.length - 1 ? (
                 <span aria-hidden="true" className="ml-0.5">
                   ,
@@ -869,54 +871,9 @@ export function HandoffRow(props: {
             {fromEndpoints.length > 0 ? (
               <ArrowRightIcon aria-hidden="true" className="size-3 shrink-0" />
             ) : null}
-            <HandoffEndpoint environmentId={environmentId} cwd={cwd} {...to} />
+            <ModelLabel mode="inline" environmentId={environmentId} cwd={cwd} selection={to} />
           </span>
         </span>
-      }
-    />
-  );
-}
-
-function HandoffEndpoint(props: {
-  readonly environmentId: EnvironmentId;
-  readonly cwd: string | null | undefined;
-  readonly instanceId: ProviderInstanceId;
-  readonly model?: string | undefined;
-}) {
-  const { instanceId } = props;
-  const details = useModelLabel({
-    environmentId: props.environmentId,
-    cwd: props.cwd,
-    selection: { instanceId, model: props.model ?? "" },
-  });
-  const account = details.account ?? {
-    driverKind: ProviderDriverKind.make(instanceId),
-    displayName: instanceId,
-  };
-  const label = details.name ?? account.displayName;
-  const labelColor = providerTextColor(account.driverKind);
-  return (
-    <SharedTooltipTrigger
-      render={
-        <ModelLabelView
-          tabIndex={0}
-          className="rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-          size="compact"
-          account={account}
-          indicatorBackground="var(--background)"
-        >
-          <span
-            className={cn("min-w-0 wrap-anywhere font-medium", labelColor.className)}
-            style={labelColor.style}
-          >
-            {label}
-          </span>
-        </ModelLabelView>
-      }
-      label={
-        <>
-          {account.displayName} · {label}
-        </>
       }
     />
   );

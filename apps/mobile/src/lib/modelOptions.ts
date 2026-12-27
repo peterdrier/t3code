@@ -544,12 +544,12 @@ function computeModelOptions(
           displayName: provider?.displayName ?? instanceConfig?.displayName,
           instanceId: fallbackModelSelection.instanceId,
         });
-      const shortName = resolveModelLabel(provider, fallbackModelSelection.model)?.name;
+      const shortName = resolveModelLabel(provider, fallbackModelSelection.model).name ?? slug;
       options.set(key, {
         key,
         slug,
-        label: model?.name ?? fallbackModelSelection.model,
-        ...(shortName ? { shortName } : {}),
+        label: model?.name ?? shortName,
+        shortName,
         subtitle: model?.subProvider ?? "",
         providerKey: fallbackModelSelection.instanceId,
         providerLabel,

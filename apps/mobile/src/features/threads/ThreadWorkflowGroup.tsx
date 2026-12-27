@@ -1,9 +1,11 @@
+import { useAtomValue } from "@effect/atom-react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { useFormattingLocale } from "../../i18n/formattingLocale";
-import { resolveProviderInstanceDisplayName } from "@t3tools/client-runtime/state/provider-instance-display";
+import { subagentModelLabelTarget } from "@t3tools/client-runtime/state/subagent-display";
 import {
   isActiveSubagentStatus,
   workflowMemberCachedLabel,
+  workflowMemberModelSelection,
   type RuntimeSubagent,
   type SubagentWorkflowGroup,
 } from "@t3tools/client-runtime/state/subagentRuntime";
@@ -16,6 +18,7 @@ import { T, useGT, useMessages, select } from "gt-react-native";
 import { useState, type ReactNode } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 
+import { ModelLabel } from "../../components/ModelLabel";
 import { AppText as Text } from "../../components/ui/AppText";
 import { SymbolView, type AppSymbolName } from "../../components/ui/AppSymbol";
 import { Chip } from "../../components/ui/Chip";
@@ -24,13 +27,13 @@ import { TREE_TEXT_INSET, TreeRow } from "../../components/ui/TreeRow";
 import type { TreeRowProps } from "../../components/ui/TreeRow.types";
 import { cn } from "../../lib/cn";
 import { useThreadShell } from "../../state/entities";
-import { SubagentProviderSegment, useSubagentProvider, type SubagentProvider } from "./SubagentRow";
+import { serverEnvironment } from "../../state/server";
 import { SUBAGENT_TONE_TEXT_CLASS, SubagentStatusDot } from "./SubagentStatusDot";
 import {
   nextWorkflowSelection,
   resolveSubagentRowPresentation,
   workflowMemberDetail,
-  workflowMemberMetadata,
+  workflowMemberSpeed,
   workflowRail,
   type WorkflowRailTone,
 } from "./threadAgentsPresentation";
@@ -59,8 +62,6 @@ export function ThreadWorkflowGroup(props: {
   const { group } = props;
   const gt = useGT();
   const m = useMessages();
-  // Members run on the workflow's provider instance.
-  const provider = useSubagentProvider(props.environmentId, props.subagent);
   const [localSelected, setLocalSelected] = useState<string | null>(null);
   const isControlled = props.selectedPhase !== undefined;
   const selected = isControlled ? props.selectedPhase : localSelected;
@@ -180,7 +181,7 @@ export function ThreadWorkflowGroup(props: {
               <WorkflowMemberRow
                 environmentId={props.environmentId}
                 member={member}
-                provider={provider}
+                workflow={props.subagent}
                 stem={
                   hasDescendants
                     ? { active: descendants.some((descendant) => descendant.subtreeActive) }
@@ -200,7 +201,7 @@ export function ThreadWorkflowGroup(props: {
 function WorkflowMemberRow(props: {
   readonly environmentId: EnvironmentId;
   readonly member: RuntimeSubagent;
-  readonly provider: SubagentProvider;
+  readonly workflow: OrchestrationV2Subagent;
   readonly stem: TreeRowProps["stem"];
   readonly onOpen: (threadId: ThreadId) => void;
 }) {
@@ -223,11 +224,14 @@ function WorkflowMemberRow(props: {
     m,
   );
   const { detail, error } = workflowMemberDetail(member);
-  const metadata = workflowMemberMetadata(member, props.provider.provider, m);
-  const labels = [metadata.model, metadata.effort].filter((value) => value !== null);
-  const providerName = props.provider.provider
-    ? resolveProviderInstanceDisplayName(props.provider.provider)
-    : null;
+  const speed = workflowMemberSpeed(member);
+  // Members run on the workflow's account.
+  const target = subagentModelLabelTarget(props.environmentId, {
+    ...props.workflow,
+    model: member.model,
+    modelSelection: workflowMemberModelSelection(member, props.workflow.providerInstanceId),
+  });
+  const { account, name, effort } = useAtomValue(serverEnvironment.modelLabelAtom(target));
   const cached = member.cached ? workflowMemberCachedLabel(m) : null;
   return (
     <TreeRow
@@ -253,14 +257,10 @@ function WorkflowMemberRow(props: {
               </Text>
             </>
           )}
-          {providerName !== null || labels.length > 0 ? (
-            <>
-              <MetaSeparator />
-              <SubagentProviderSegment provider={props.provider} labels={labels} />
-            </>
-          ) : null}
-          {metadata.speed === null ? null : <MetaSeparator />}
-          {metadata.fast ? (
+          <MetaSeparator />
+          <ModelLabel {...target} />
+          {speed === null ? null : <MetaSeparator />}
+          {member.speed === "fast" ? (
             <View className="shrink-0 flex-row items-center gap-0.5">
               <SymbolView
                 name={{ ios: "bolt.fill", android: "bolt" }}
@@ -268,12 +268,12 @@ function WorkflowMemberRow(props: {
                 tintColorClassName="accent-adaptive-amber-700-300"
               />
               <Text textRole="label" className="text-adaptive-amber-700-300">
-                {metadata.speed}
+                {speed}
               </Text>
             </View>
-          ) : metadata.speed !== null ? (
+          ) : speed !== null ? (
             <Text textRole="label" className="shrink-0 text-foreground-muted">
-              {metadata.speed}
+              {speed}
             </Text>
           ) : null}
         </>
@@ -298,12 +298,15 @@ function WorkflowMemberRow(props: {
       accessibilityLabel={[
         presentation.title,
         presentation.statusLabel,
-        ...(cached === null ? [] : [cached]),
-        ...(providerName === null ? [] : [providerName]),
-        ...labels,
-        ...(metadata.speed === null ? [] : [metadata.speed]),
-        ...(error === null ? [] : [error]),
-      ].join(", ")}
+        cached,
+        account.displayName,
+        name,
+        effort,
+        speed,
+        error,
+      ]
+        .filter(Boolean)
+        .join(", ")}
       accessibilityHint={
         shell !== null ? gt`Opens this agent's thread` : gt`Its thread is not available yet`
       }

@@ -8,7 +8,7 @@ import {
   usageLimitNoticeResetAt,
 } from "@t3tools/shared/orchestrationV2ThreadError";
 import type { RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import { PROVIDER_DISPLAY_NAMES, type ProviderOptionDescriptor } from "@t3tools/contracts/model";
+import { PROVIDER_DISPLAY_NAMES } from "@t3tools/contracts/model";
 import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import {
   isOrchestrationV2WorkActive,
@@ -38,7 +38,6 @@ import {
   getModelSelectionStringOptionValue,
   getProviderOptionCurrentLabel,
   getProviderOptionStatedValue,
-  resolveSelectableModel,
   withLegacyUltracodeEffort,
 } from "@t3tools/shared/model";
 import { unsentManualContinuationSource } from "@t3tools/shared/orchestrationV2ManualContinuation";
@@ -344,13 +343,20 @@ export const REASONING_EFFORT_OPTION_IDS: ReadonlyArray<string> = [
   "thinking",
 ];
 
-function formatModelSelectionEffort(
+/** The effort a selection states, by the picker's label or, where the catalog has none, as saved. */
+export function formatModelSelectionEffort(
   selection: ModelSelection,
-  models: ReadonlyArray<ServerProviderModel> = [],
+  model: ServerProviderModel | undefined,
   reportedSelection?: ModelSelection | null,
 ): string | null {
-  const caps = models.find((model) => model.slug === selection.model)?.capabilities;
-  if (!caps) return null;
+  const caps = model?.capabilities;
+  if (!caps) {
+    return (
+      REASONING_EFFORT_OPTION_IDS.map((id) =>
+        getModelSelectionStringOptionValue(selection, id),
+      ).find((value) => value && value !== DEFAULT_VARIANT_CHOICE_ID) ?? null
+    );
+  }
   const options = withLegacyUltracodeEffort(caps.optionDescriptors, selection.options);
   const current = options ? { ...selection, options } : selection;
   const selectDescriptors = (caps.optionDescriptors ?? []).filter(
@@ -370,60 +376,13 @@ function formatModelSelectionEffort(
     if (value === undefined && descriptor.id !== "variant") continue;
     if (typeof value === "boolean") continue;
     // Bypass picker normalization so an obsolete choice cannot become a catalog default.
-    const label = getProviderOptionCurrentLabel(
-      { ...descriptor, currentValue: value },
-      current,
-      reportedSelection,
-    );
+    const label =
+      getProviderOptionCurrentLabel(
+        { ...descriptor, currentValue: value },
+        current,
+        reportedSelection,
+      ) ?? value;
     if (label) return label;
-  }
-  return null;
-}
-
-/** A reported model the picker catalog does not know, such as `claude-opus-5[1m]`, keeps its raw effort. */
-export function formatSubagentEffort(input: {
-  readonly modelSlug: string | null;
-  readonly modelSelection: ModelSelection | undefined;
-  readonly provider: Pick<ServerProvider, "driver" | "models"> | null | undefined;
-  readonly reportedSelection?: ModelSelection | null | undefined;
-}): string | null {
-  const { modelSlug, modelSelection: selection, provider, reportedSelection: reported } = input;
-  if (!provider || !selection || !modelSlug) return null;
-  const slugOf = ({ model }: ModelSelection) =>
-    resolveSelectableModel(provider.driver, model, provider.models) ?? model.trim();
-  if (slugOf(selection) !== modelSlug) return null;
-  if (provider.models.some((model) => model.slug === modelSlug)) {
-    return formatModelSelectionEffort(
-      { ...selection, model: modelSlug },
-      provider.models,
-      reported ? { ...reported, model: slugOf(reported) } : null,
-    );
-  }
-  return formatSelectedEffort(selection);
-}
-
-/** Show only an explicit effort. Keep its saved value when the catalog has no label for it. */
-export function formatSelectedEffort(
-  selection: ModelSelection | undefined,
-  descriptors: ReadonlyArray<ProviderOptionDescriptor> = [],
-): string | null {
-  const ids = [
-    ...descriptors.flatMap((descriptor) =>
-      descriptor.type === "select" && descriptor.role === "reasoning" ? [descriptor.id] : [],
-    ),
-    ...REASONING_EFFORT_OPTION_IDS,
-  ];
-  const stated = selection?.options && {
-    ...selection,
-    options: withLegacyUltracodeEffort(descriptors, selection.options),
-  };
-  for (const id of ids) {
-    const value = getModelSelectionStringOptionValue(stated, id);
-    if (!value || value === DEFAULT_VARIANT_CHOICE_ID) continue;
-    const descriptor = descriptors.find((candidate) => candidate.id === id);
-    return descriptor?.type === "select"
-      ? (descriptor.options.find((option) => option.id === value)?.label ?? value)
-      : value;
   }
   return null;
 }

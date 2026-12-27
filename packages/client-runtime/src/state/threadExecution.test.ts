@@ -29,7 +29,7 @@ import {
   deriveResumableRunId,
   deriveThreadActivityRun,
   deriveThreadRuntime,
-  formatSelectedEffort,
+  formatModelSelectionEffort,
   isBackgroundWorkStopPending,
   presentRunStop,
   threadRuntimeHasInterruptibleRun,
@@ -413,7 +413,7 @@ describe("thread execution presentation", () => {
   });
 });
 
-describe("formatSelectedEffort", () => {
+describe("formatModelSelectionEffort", () => {
   const selection = (id: string, value: string) => ({
     instanceId: ProviderInstanceId.make("pi"),
     model: "pi-model",
@@ -421,7 +421,7 @@ describe("formatSelectedEffort", () => {
   });
 
   it("shows the picker's label for an explicit effort and keeps unknown values", () => {
-    const descriptors = [
+    const optionDescriptors = [
       {
         id: "effort",
         label: "Effort",
@@ -429,9 +429,15 @@ describe("formatSelectedEffort", () => {
         options: [{ id: "xhigh", label: "Extra High" }],
       },
     ];
-    expect(formatSelectedEffort(selection("effort", "xhigh"), descriptors)).toBe("Extra High");
-    expect(formatSelectedEffort(selection("effort", "legacy"), descriptors)).toBe("legacy");
-    expect(formatSelectedEffort(selection("thinking", "high"))).toBe("high");
+    const model = {
+      slug: "pi-model",
+      name: "Pi",
+      isCustom: false,
+      capabilities: { optionDescriptors },
+    };
+    expect(formatModelSelectionEffort(selection("effort", "xhigh"), model)).toBe("Extra High");
+    expect(formatModelSelectionEffort(selection("effort", "legacy"), model)).toBe("legacy");
+    expect(formatModelSelectionEffort(selection("thinking", "high"), undefined)).toBe("high");
   });
 });
 

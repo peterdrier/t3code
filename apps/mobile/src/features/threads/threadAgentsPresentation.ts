@@ -1,6 +1,5 @@
 import {
   formatSubagentDisplayTitle,
-  resolveSubagentMetadata,
   subagentCardDetail,
   subagentCardPreview,
 } from "@t3tools/client-runtime/state/subagent-display";
@@ -10,13 +9,10 @@ import {
   type RuntimeSubagent,
   type SubagentWorkflowGroup,
 } from "@t3tools/client-runtime/state/subagentRuntime";
-import { REASONING_EFFORT_OPTION_IDS } from "@t3tools/client-runtime/state/thread-execution";
 import {
   orchestrationV2SubagentDisplayStatus,
   type OrchestrationV2Subagent,
 } from "@t3tools/contracts/orchestrationV2";
-import type { ServerProvider } from "@t3tools/contracts/server";
-import { resolveSelectableModel } from "@t3tools/shared/model";
 import { mSource, msg } from "gt-react-native";
 
 import type { MessageResolver } from "../../i18n/messages";
@@ -166,36 +162,8 @@ export function nextWorkflowSelection(
   );
 }
 
-function capitalize(value: string): string {
-  return value.charAt(0).toUpperCase() + value.slice(1);
-}
-
-export function workflowMemberMetadata(
-  member: Pick<RuntimeSubagent, "model" | "effort" | "speed">,
-  provider: Pick<ServerProvider, "driver" | "models"> | undefined,
-  resolve: MessageResolver = mSource,
-) {
-  const model = member.model?.trim()
-    ? resolveSubagentMetadata({ model: member.model, provider }, resolve).modelLabel
-    : null;
-  const slug = provider
-    ? resolveSelectableModel(provider.driver, member.model, provider.models)
-    : null;
-  const effortChoice = provider?.models
-    .find((candidate) => candidate.slug === slug)
-    ?.capabilities?.optionDescriptors?.flatMap((descriptor) =>
-      descriptor.type === "select" &&
-      (descriptor.role === "reasoning" || REASONING_EFFORT_OPTION_IDS.includes(descriptor.id))
-        ? descriptor.options
-        : [],
-    )
-    .find((option) => option.id === member.effort);
-  return {
-    model,
-    effort: member.effort ? (effortChoice?.label ?? capitalize(member.effort)) : null,
-    speed: member.speed ? capitalize(member.speed) : null,
-    fast: member.speed === "fast",
-  };
+export function workflowMemberSpeed({ speed }: Pick<RuntimeSubagent, "speed">) {
+  return speed ? speed.charAt(0).toUpperCase() + speed.slice(1) : null;
 }
 
 export function workflowMemberDetail(

@@ -14,6 +14,7 @@ import {
 
 import { resolveModelLabel } from "./modelLabel.ts";
 import { isReasoningSelect } from "./modelTraits.ts";
+import { resolveProvidersForCwd } from "./providerSkills.ts";
 import type { ThreadStructure } from "./state/models.ts";
 import { REASONING_EFFORT_OPTION_IDS } from "./state/threadExecution.ts";
 
@@ -123,8 +124,8 @@ export function resolveModelSwitchChange(
   { from, to }: OrchestrationV2ModelSwitch,
   providers: ReadonlyArray<ServerProvider>,
 ): ModelSwitchChange | null {
-  const fromModel = findListedModel(from, providers);
-  const toModel = findListedModel(to, providers);
+  const fromModel = labelOf(from, providers).catalogModel;
+  const toModel = labelOf(to, providers).catalogModel;
   const fromEffort = resolveEffort(from, fromModel);
   const toEffort = resolveEffort(to, toModel);
   const modelChanged = (fromModel?.slug ?? from.model) !== (toModel?.slug ?? to.model);
@@ -135,14 +136,11 @@ export function resolveModelSwitchChange(
   return modelChanged || effort ? { modelChanged, effort } : null;
 }
 
-/** By ID or alias only: two different models can share a display name. */
-function findListedModel(selection: ModelSelection, providers: ReadonlyArray<ServerProvider>) {
-  const models = providers.find((provider) => provider.instanceId === selection.instanceId)?.models;
-  return (
-    models?.find((model) => model.slug === selection.model) ??
-    models?.find((model) => model.aliases?.includes(selection.model))
+const labelOf = (selection: ModelSelection, providers: ReadonlyArray<ServerProvider>) =>
+  resolveModelLabel(
+    providers.find((provider) => provider.instanceId === selection.instanceId),
+    selection.model,
   );
-}
 
 /**
  * The note under the message that switched models, such as `GPT-5 → Mini` or `Medium → High`,
@@ -150,33 +148,32 @@ function findListedModel(selection: ModelSelection, providers: ReadonlyArray<Ser
  */
 export function resolveModelSwitchLabel(
   modelSwitch: OrchestrationV2ModelSwitch,
-  providers: ReadonlyArray<ServerProvider>,
+  environmentProviders: ReadonlyArray<ServerProvider>,
+  cwd?: string | null,
 ): string | null {
+  const providers = resolveProvidersForCwd(environmentProviders, cwd);
   const change = resolveModelSwitchChange(modelSwitch, providers);
   if (change === null) return null;
-  const nameOf = (selection: ModelSelection) =>
-    resolveModelLabel(
-      providers.find((provider) => provider.instanceId === selection.instanceId),
-      selection.model,
-    )?.name ?? selection.model;
   const describe = (selection: ModelSelection, effort: string | undefined) =>
-    [change.modelChanged ? nameOf(selection) : null, effort].filter(Boolean).join(" ");
+    [change.modelChanged ? labelOf(selection, providers).name : null, effort]
+      .filter(Boolean)
+      .join(" ");
   return `${describe(modelSwitch.from, change.effort?.from)} → ${describe(modelSwitch.to, change.effort?.to)}`;
 }
 
-/** The composer's reasoning control for the model; an ID the catalog lacks keeps its stated value. */
+/** The composer's reasoning control for the model; stated values only when the catalog lacks it. */
 function resolveEffort(
   selection: ModelSelection,
   model: ServerProviderModel | undefined,
 ): { readonly value: string; readonly label: string } | undefined {
-  const descriptor = model?.capabilities?.optionDescriptors?.find(isReasoningSelect);
-  if (descriptor === undefined) {
-    if (model?.slug === selection.model) return undefined;
+  if (model === undefined) {
     const value = REASONING_EFFORT_OPTION_IDS.map((id) =>
       getModelSelectionStringOptionValue(selection, id),
     ).find((candidate) => candidate !== undefined);
     return value === undefined ? undefined : { value, label: statedEffortLabel(value) };
   }
+  const descriptor = model.capabilities?.optionDescriptors?.find(isReasoningSelect);
+  if (descriptor === undefined) return undefined;
   const value =
     getModelSelectionStringOptionValue(selection, descriptor.id) ??
     getProviderOptionCurrentValue(descriptor, selection);

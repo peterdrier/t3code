@@ -11,12 +11,9 @@ import {
   resolveSubagentWorkspace,
   subagentCardPreview,
 } from "@t3tools/client-runtime/state/subagent-display";
-import { formatSelectedEffort } from "@t3tools/client-runtime/state/thread-execution";
-import { getTraitsSpeedDisplay, TraitsSpeedIcon } from "./TraitsSpeed";
 import { useGT, useMessages } from "gt-react";
 import type { ReactNode } from "react";
 import {
-  BotIcon,
   CheckIcon,
   CircleDashedIcon,
   CircleXIcon,
@@ -26,9 +23,8 @@ import {
 } from "lucide-react";
 import { ThreadHoverCard } from "../ThreadHoverCard";
 import { MiddleTruncate } from "../ui/middle-truncate";
-import { ModelLabelView } from "./ModelLabel";
+import { ModelLabel } from "./ModelLabel";
 import { cn } from "~/lib/utils";
-import { useModelLabel } from "~/state/modelLabel";
 
 export function SubagentTooltipContent(props: {
   environmentId: EnvironmentId;
@@ -51,76 +47,15 @@ export function SubagentTooltipContent(props: {
 }) {
   const gt = useGT();
   const messages = useMessages();
-  const childSelection =
+  const selection =
     props.modelSelection ??
     (props.origin === "app_owned" ? props.childThread?.modelSelection : undefined);
-  const { providerInstanceId } = props;
-  const cwd = resolveSubagentCwd(props);
-  const label = useModelLabel({
-    environmentId: props.environmentId,
-    selection: {
-      instanceId: providerInstanceId,
-      model: (props.model?.trim() ? props.modelSelection : childSelection)?.model ?? "",
-    },
-    reportedModel: props.model,
-    cwd,
-  });
-  const selected = useModelLabel(
-    childSelection
-      ? {
-          environmentId: props.environmentId,
-          selection: { instanceId: providerInstanceId, model: childSelection.model },
-          cwd,
-        }
-      : null,
-  );
   const metadata = resolveSubagentWorkspace(props, messages);
   const hasProjectRow =
     props.parentThread !== undefined &&
     props.childProject !== undefined &&
     props.childProject.id !== props.parentThread.projectId;
   const preview = subagentCardPreview(props);
-  const descriptors = label.catalogModel?.capabilities?.optionDescriptors;
-  const matchingSelection =
-    childSelection?.instanceId === providerInstanceId && selected?.slug === label.slug
-      ? childSelection
-      : undefined;
-  const effort = formatSelectedEffort(matchingSelection, descriptors);
-  const speed = descriptors
-    ?.map((descriptor) => {
-      const saved = matchingSelection?.options?.find((option) => option.id === descriptor.id);
-      if (
-        descriptor.id === "fastMode" &&
-        descriptor.type === "boolean" &&
-        typeof saved?.value === "boolean"
-      ) {
-        return getTraitsSpeedDisplay(
-          {
-            ...descriptor,
-            currentValue: saved.value,
-          },
-          messages,
-        );
-      }
-      if (
-        descriptor.id === "serviceTier" &&
-        descriptor.type === "select" &&
-        typeof saved?.value === "string" &&
-        descriptor.options.some((option) => option.id === saved.value)
-      ) {
-        return getTraitsSpeedDisplay(
-          {
-            ...descriptor,
-            currentValue: saved.value,
-          },
-          messages,
-        );
-      }
-      return null;
-    })
-    .find(Boolean);
-  const { driver } = props;
-  const account = label.account ?? (driver ? { driverKind: driver, displayName: driver } : null);
   const working = ["running", "in_progress", "pending", "waiting"].includes(props.status);
   const failed = ["failed", "error"].includes(props.status);
   const StatusIcon = working
@@ -132,28 +67,15 @@ export function SubagentTooltipContent(props: {
         : CircleDashedIcon;
   return (
     <ThreadHoverCard title={props.title}>
-      <ModelLabelView
+      <ModelLabel
         mode="card"
-        account={account}
-        logo={account ? undefined : <BotIcon className="size-3 shrink-0" />}
-        effort={
-          effort || speed?.speedIcon ? (
-            <span className="-ms-1 inline-flex shrink-0 items-center gap-1 text-foreground/75">
-              {effort ? " · " : null}
-              {speed?.speedIcon && account ? (
-                <TraitsSpeedIcon
-                  provider={account.driverKind}
-                  speedIcon={speed.speedIcon}
-                  size="xs"
-                />
-              ) : null}
-              {effort}
-            </span>
-          ) : null
-        }
-      >
-        {label.name ?? gt`Not reported`}
-      </ModelLabelView>
+        showEffort
+        environmentId={props.environmentId}
+        cwd={resolveSubagentCwd(props)}
+        driver={props.driver}
+        reportedModel={props.model}
+        selection={{ ...selection, instanceId: props.providerInstanceId }}
+      />
       <div className="flex min-w-0 items-center justify-between gap-4">
         <span
           className={cn(
