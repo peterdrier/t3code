@@ -22,13 +22,10 @@ import { useMediaQuery } from "../../hooks/useMediaQuery";
 import { ModelPickerContent, resolveModelPickerSelectedModel } from "./ModelPickerContent";
 import { retainedModelWhileProviderLocked } from "./ProviderModelPicker.logic";
 import { ChatGptSharingControl } from "./ChatGptSharingControl";
+import { ModelLabel } from "./ModelLabel";
 import { ProviderInstanceIcon } from "./ProviderInstanceIcon";
 import { ModelEsque, getDisplayModelName, getTriggerDisplayModelName } from "./providerIconUtils";
-import {
-  resolveProviderInstanceInitials,
-  shouldShowInstanceBadge,
-  type ProviderInstanceEntry,
-} from "../../providerInstances";
+import type { ProviderInstanceEntry } from "../../providerInstances";
 import { ComposerControl, type ComposerControlSize } from "./ComposerControl";
 import { takeOpenTarget, useComposerMenuProps } from "./composerEventScope";
 import { shortcutLabelForCommand } from "../../keybindings";
@@ -191,12 +188,6 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
   const triggerLabel = selectedModel
     ? withUnavailable(getDisplayModelName(selectedModel), selectedModel.isUnavailable)
     : triggerTitle;
-  const showInstanceBadge =
-    activeEntry !== null && shouldShowInstanceBadge(activeEntry, props.instanceEntries);
-  const instanceBadgeText =
-    activeEntry !== null && showInstanceBadge
-      ? resolveProviderInstanceInitials(activeEntry, props.instanceEntries)
-      : undefined;
 
   const setIsMenuOpen = (open: boolean) => {
     props.onOpenChange?.(open);
@@ -443,35 +434,25 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
                 </span>
               ) : null}
             </span>
-          ) : activeEntry && props.triggerLabel === undefined ? (
-            // Narrow compacted composers hide the provider icon before truncating the name.
-            <span data-chat-provider-model-picker-icon className="contents">
-              <ProviderInstanceIcon
-                driverKind={activeEntry.driverKind}
-                displayName={activeEntry.displayName}
-                accentColor={activeEntry.accentColor}
-                acpRegistryAgentId={activeEntry.acpRegistryAgentId}
-                acpRegistryIconUrl={activeEntry.acpRegistryIconUrl}
-                showBadge={showInstanceBadge}
-                badgeText={instanceBadgeText}
-                className="h-4"
-                size="compact"
-                // The control's -mx-0.5 on SVGs would let the tab cover more of the logo.
-                iconClassName={cn("size-4 mx-0!", props.activeProviderIconClassName)}
-                indicatorBackground={props.instanceIndicatorBackground ?? "var(--contrast-input)"}
-              />
-            </span>
           ) : null}
-          {props.isComposerOwned ? (
-            <span {...triggerTextProps}>{triggerText}</span>
-          ) : (
-            <SharedTooltipTrigger
-              render={<span {...triggerTextProps} />}
-              label={triggerTooltipContent}
-            >
-              {triggerText}
-            </SharedTooltipTrigger>
-          )}
+          <ModelLabel
+            className={cn("flex-1", size === "xs" && "gap-1")}
+            provider={selectedEntries || props.triggerLabel !== undefined ? null : activeEntry}
+            accounts={props.instanceEntries}
+            logoClassName={props.activeProviderIconClassName}
+            indicatorBackground={props.instanceIndicatorBackground ?? "var(--contrast-input)"}
+          >
+            {props.isComposerOwned ? (
+              <span {...triggerTextProps}>{triggerText}</span>
+            ) : (
+              <SharedTooltipTrigger
+                render={<span {...triggerTextProps} />}
+                label={triggerTooltipContent}
+              >
+                {triggerText}
+              </SharedTooltipTrigger>
+            )}
+          </ModelLabel>
           {props.triggerSuffix}
           {selectedModel?.isUnavailable && !selectedEntries && props.triggerLabel === undefined ? (
             <Badge variant="outline" size="sm">

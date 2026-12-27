@@ -1,6 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
-import { resolveProviderInstanceDisplayName } from "@t3tools/client-runtime/state/provider-instance-display";
 import * as Atom from "effect/reactivity/Atom";
 import { CircleAlertIcon, GitBranchIcon } from "lucide-react";
 import { useGT } from "gt-react";
@@ -8,9 +7,10 @@ import { useGT } from "gt-react";
 import { useSupportsMultiplePullRequests } from "~/hooks/useSupportsMultiplePullRequests";
 import { useQuietThreadShell, type useProject } from "~/state/entities";
 import { EMPTY_SERVER_PROVIDERS, providersIgnoringCheckedAtAtom } from "~/state/server";
+import { deriveProviderInstanceEntries } from "~/providerInstances";
 import { textDirection } from "~/textDirection";
 import { getTriggerDisplayModelName } from "./chat/providerIconUtils";
-import { ProviderInstanceIcon } from "./chat/ProviderInstanceIcon";
+import { ModelLabel } from "./chat/ModelLabel";
 import { ProjectFavicon } from "./ProjectFavicon";
 import { ThreadHoverCard } from "./ThreadHoverCard";
 import { ThreadPullRequestsMiniList } from "./ThreadStatusIndicators";
@@ -89,15 +89,9 @@ export function ThreadChipHoverCard(props: {
         </div>
       ) : null}
       {provider && modelLabel ? (
-        <div className="flex min-w-0 items-center gap-2">
-          <ProviderInstanceIcon
-            driverKind={provider.driver}
-            displayName={resolveProviderInstanceDisplayName(provider)}
-            acpRegistryIconUrl={provider.iconUrl}
-            iconClassName="size-3 shrink-0 opacity-60"
-          />
-          <div className="min-w-0 truncate text-foreground/75">{modelLabel}</div>
-        </div>
+        <ModelLabel mode="card" provider={deriveProviderInstanceEntries([provider])[0]!}>
+          {modelLabel}
+        </ModelLabel>
       ) : null}
       {props.unreadable ? (
         <div className="flex min-w-0 items-start gap-2 text-warning">

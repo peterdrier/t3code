@@ -75,6 +75,7 @@ import {
 } from "../../providerInstances";
 import { formatShortTimestamp } from "../../timestampFormat";
 import { getTriggerDisplayModelName } from "./providerIconUtils";
+import { ModelLabel } from "./ModelLabel";
 import { ProviderInstanceIcon, providerTextColor } from "./ProviderInstanceIcon";
 import { cn } from "~/lib/utils";
 import { ThreadNameLink } from "./ThreadNameLink";
@@ -905,7 +906,6 @@ function HandoffEndpoint(props: {
   readonly model?: string | undefined;
 }) {
   const entry = props.entries.find((candidate) => candidate.instanceId === props.instanceId);
-  const showBadge = entry !== undefined && shouldShowInstanceBadge(entry, props.entries);
   const model = props.model?.trim();
   const providerModel =
     model === undefined || model.length === 0
@@ -917,37 +917,33 @@ function HandoffEndpoint(props: {
       : model !== undefined && model.length > 0
         ? model
         : (entry?.displayName ?? props.instanceId);
-  const labelColor = providerTextColor(
-    entry?.driverKind ?? ProviderDriverKind.make(props.instanceId),
-  );
+  const provider = entry ?? {
+    driverKind: ProviderDriverKind.make(props.instanceId),
+    displayName: props.instanceId,
+  };
+  const labelColor = providerTextColor(provider.driverKind);
   return (
     <SharedTooltipTrigger
       render={
-        <span
+        <ModelLabel
           tabIndex={0}
-          className="inline-flex min-w-0 items-center gap-1.5 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+          className="rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+          size="compact"
+          provider={provider}
+          accounts={props.entries}
+          indicatorBackground="var(--background)"
         >
-          <ProviderInstanceIcon
-            driverKind={entry?.driverKind ?? ProviderDriverKind.make(props.instanceId)}
-            displayName={entry?.displayName ?? props.instanceId}
-            accentColor={entry?.accentColor}
-            acpRegistryAgentId={entry?.acpRegistryAgentId}
-            acpRegistryIconUrl={entry?.acpRegistryIconUrl}
-            showBadge={showBadge}
-            size="compact"
-            indicatorBackground="var(--background)"
-          />
           <span
             className={cn("min-w-0 wrap-anywhere font-medium", labelColor.className)}
             style={labelColor.style}
           >
             {label}
           </span>
-        </span>
+        </ModelLabel>
       }
       label={
         <>
-          {entry?.displayName ?? props.instanceId} · {label}
+          {provider.displayName} · {label}
         </>
       }
     />

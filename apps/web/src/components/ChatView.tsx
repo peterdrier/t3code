@@ -287,7 +287,6 @@ import {
   NO_PROVIDER_MODEL_SELECTION,
   providerInstanceEntriesFor,
   resolveProjectDefaultProviderModelSelection,
-  shouldShowInstanceBadge,
 } from "../providerInstances";
 import {
   useClientSettings,
@@ -4511,13 +4510,7 @@ export default function ChatView(props: ChatViewProps) {
                             {showProviderSubagentBar ? (
                               <ProviderSubagentBar
                                 provider={selectedProviderEntry ?? null}
-                                showInstanceBadge={
-                                  selectedProviderEntry !== undefined &&
-                                  shouldShowInstanceBadge(
-                                    selectedProviderEntry,
-                                    providerInstanceEntries,
-                                  )
-                                }
+                                accounts={providerInstanceEntries}
                                 modelLabel={providerSubagentModelLabel}
                                 effortLabel={providerSubagentEffortLabel}
                                 environmentId={environmentId}

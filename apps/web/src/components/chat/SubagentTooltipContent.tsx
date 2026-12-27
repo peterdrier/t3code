@@ -26,9 +26,9 @@ import {
 } from "lucide-react";
 import { ThreadHoverCard } from "../ThreadHoverCard";
 import { MiddleTruncate } from "../ui/middle-truncate";
-import { ProviderInstanceIcon } from "./ProviderInstanceIcon";
+import { ModelLabel } from "./ModelLabel";
 import { cn } from "~/lib/utils";
-import { deriveProviderInstanceEntries, shouldShowInstanceBadge } from "../../providerInstances";
+import { deriveProviderInstanceEntries } from "../../providerInstances";
 
 export function SubagentTooltipContent(props: {
   title: string;
@@ -126,7 +126,6 @@ export function SubagentTooltipContent(props: {
   const driver = props.provider?.driver ?? props.driver;
   const entries = deriveProviderInstanceEntries(props.providers ?? []);
   const entry = entries.find((candidate) => candidate.instanceId === props.provider?.instanceId);
-  const showInstanceBadge = entry !== undefined && shouldShowInstanceBadge(entry, entries);
   const working = ["running", "in_progress", "pending", "waiting"].includes(props.status);
   const failed = ["failed", "error"].includes(props.status);
   const StatusIcon = working
@@ -138,36 +137,34 @@ export function SubagentTooltipContent(props: {
         : CircleDashedIcon;
   return (
     <ThreadHoverCard title={props.title}>
-      <div className="flex min-w-0 items-center gap-2">
-        {driver ? (
-          <ProviderInstanceIcon
-            driverKind={driver}
-            displayName={entry?.displayName ?? props.provider?.displayName ?? driver}
-            accentColor={entry?.accentColor}
-            acpRegistryIconUrl={props.provider?.iconUrl}
-            showBadge={showInstanceBadge && entry?.accentColor !== undefined}
-            badgeContent="none"
-            badgeClassName="h-2 min-w-2 px-0"
-            iconClassName="size-3 shrink-0 opacity-60"
-          />
-        ) : (
-          <BotIcon className="size-3 shrink-0" />
-        )}
-        <span className="inline-flex min-w-0 items-center gap-1 text-foreground/75">
-          <span className="min-w-0 truncate">
-            {showInstanceBadge ? `${modelLabel} · ${entry.displayName}` : modelLabel}
-          </span>
-          {effort || speed?.speedIcon ? (
-            <span className="inline-flex shrink-0 items-center gap-1">
+      <ModelLabel
+        mode="card"
+        provider={
+          entry ??
+          (driver
+            ? {
+                driverKind: driver,
+                displayName: props.provider?.displayName ?? driver,
+                acpRegistryIconUrl: props.provider?.iconUrl,
+              }
+            : null)
+        }
+        accounts={entries}
+        logo={driver ? undefined : <BotIcon className="size-3 shrink-0" />}
+        effort={
+          effort || speed?.speedIcon ? (
+            <span className="-ms-1 inline-flex shrink-0 items-center gap-1 text-foreground/75">
               {effort ? " · " : null}
               {speed?.speedIcon && provider ? (
                 <TraitsSpeedIcon provider={provider.driver} speedIcon={speed.speedIcon} size="xs" />
               ) : null}
               {effort}
             </span>
-          ) : null}
-        </span>
-      </div>
+          ) : null
+        }
+      >
+        {modelLabel}
+      </ModelLabel>
       <div className="flex min-w-0 items-center justify-between gap-4">
         <span
           className={cn(

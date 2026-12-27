@@ -12,7 +12,7 @@ import type { ReactNode } from "react";
 import { tickTextContent } from "~/lib/tickTextContent";
 import type { ProviderInstanceEntry } from "../../providerInstances";
 import { Button } from "../ui/button";
-import { ProviderInstanceIcon } from "./ProviderInstanceIcon";
+import { ModelLabel } from "./ModelLabel";
 import {
   ReadOnlyComposerBar,
   ReadOnlyComposerLead,
@@ -21,7 +21,7 @@ import {
 
 export function ProviderSubagentBar(props: {
   readonly provider: ProviderInstanceEntry | null;
-  readonly showInstanceBadge: boolean;
+  readonly accounts: ReadonlyArray<ProviderInstanceEntry>;
   readonly modelLabel: string;
   readonly effortLabel: string | null;
   readonly environmentId: EnvironmentId;
@@ -64,23 +64,14 @@ export function ProviderSubagentBar(props: {
       }
     >
       <ReadOnlyComposerLead>
-        {props.provider ? (
-          <ProviderInstanceIcon
-            driverKind={props.provider.driverKind}
-            displayName={props.provider.displayName}
-            accentColor={props.provider.accentColor}
-            acpRegistryAgentId={props.provider.acpRegistryAgentId}
-            acpRegistryIconUrl={props.provider.acpRegistryIconUrl}
-            showBadge={props.showInstanceBadge}
-            className="h-4 shrink-0"
-            size="compact"
-            iconClassName="size-4"
-          />
-        ) : null}
-        <span className="min-w-0 truncate font-medium text-foreground">{props.modelLabel}</span>
-        {props.effortLabel === null ? null : (
-          <span className="shrink-0 text-muted-foreground">{props.effortLabel}</span>
-        )}
+        <ModelLabel
+          className="gap-2"
+          provider={props.provider}
+          accounts={props.accounts}
+          effort={props.effortLabel}
+        >
+          {props.modelLabel}
+        </ModelLabel>
       </ReadOnlyComposerLead>
       <ReadOnlyComposerStatus
         ref={tickTextContent(
