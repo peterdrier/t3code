@@ -342,6 +342,10 @@ export const REASONING_EFFORT_OPTION_IDS: ReadonlyArray<string> = [
   "thinking",
 ];
 
+// Without a stated variant none is sent, which is the catalog's Default choice.
+const isDefaultEffort = (value: string | undefined) =>
+  !value || value === "default" || value === DEFAULT_VARIANT_CHOICE_ID;
+
 /** The effort a selection states, by the picker's label or, where the catalog has none, as saved. */
 export function formatModelSelectionEffort(
   selection: ModelSelection,
@@ -365,14 +369,13 @@ export function formatModelSelectionEffort(
     const labelOf = (id: unknown) => descriptor.options.find((option) => option.id === id)?.label;
     const value = getProviderOptionStatedValue(descriptor.id, current, reportedSelection);
     if (typeof value === "boolean") continue;
-    // Without a stated variant none is sent, which is the catalog's Default choice.
-    const isDefault = !value || value === "default" || value === DEFAULT_VARIANT_CHOICE_ID;
-    const label = labelOf(value) ?? (isDefault ? labelOf(DEFAULT_VARIANT_CHOICE_ID) : value);
+    const label =
+      labelOf(value) ?? (isDefaultEffort(value) ? labelOf(DEFAULT_VARIANT_CHOICE_ID) : value);
     if (label) return label;
   }
   return (
     REASONING_EFFORT_OPTION_IDS.map((id) => getModelSelectionStringOptionValue(selection, id)).find(
-      (value) => value && value !== DEFAULT_VARIANT_CHOICE_ID,
+      (value) => !isDefaultEffort(value),
     ) ?? null
   );
 }

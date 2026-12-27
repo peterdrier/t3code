@@ -16,7 +16,7 @@ import type { ServerConfig as T3ServerConfig } from "@t3tools/contracts/server";
 import { resolveReportedProviderEnabled } from "@t3tools/contracts/settings";
 import { formatModelSlugName, normalizeSelectionOptions } from "@t3tools/shared/model";
 import { withStoredModelOptions } from "@t3tools/client-runtime/model-option-memory";
-import { getTriggerDisplayModelName } from "@t3tools/client-runtime/model-label";
+import { getTriggerDisplayModelName, resolveModelLabel } from "@t3tools/client-runtime/model-label";
 import { resolveProvidersForCwd } from "@t3tools/client-runtime/providerSkills";
 import { resolveUnstartedThreadModelSelection } from "@t3tools/client-runtime/state/unstarted-thread-model";
 
@@ -544,12 +544,12 @@ function computeModelOptions(
           displayName: provider?.displayName ?? instanceConfig?.displayName,
           instanceId: fallbackModelSelection.instanceId,
         });
-      const named = model ?? { name: formatModelSlugName(fallbackModelSelection.model) };
+      const { name, catalogModel } = resolveModelLabel(provider, fallbackModelSelection.model);
       options.set(key, {
         key,
         slug,
-        label: named.name,
-        shortName: getTriggerDisplayModelName(named, provider?.driver),
+        label: catalogModel?.name ?? formatModelSlugName(fallbackModelSelection.model),
+        shortName: name ?? slug,
         subtitle: model?.subProvider ?? "",
         providerKey: fallbackModelSelection.instanceId,
         providerLabel,

@@ -591,7 +591,7 @@ function ThreadSettingsSessionProvider(
     currentModelLabel:
       appliedModel?.shortName ??
       resolveModelLabel(
-        config?.providers.find((provider) => provider.instanceId === providerInstanceId),
+        catalogProviders.find((provider) => provider.instanceId === providerInstanceId),
         props.selectedModel?.model,
       ).name,
     reportedModelSelection: props.reportedModelSelection ?? null,

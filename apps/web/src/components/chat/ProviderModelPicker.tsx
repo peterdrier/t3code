@@ -187,7 +187,10 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
     ? getTriggerDisplayModelName(selectedModel, activeEntry?.driverKind)
     : props.model === ANTIGRAVITY_DEFAULT_MODEL
       ? gt`Choose model`
-      : formatModelSlugName(props.model) || gt`Choose model`;
+      : getTriggerDisplayModelName(
+          { name: formatModelSlugName(props.model) },
+          activeEntry?.driverKind,
+        ) || gt`Choose model`;
   const withUnavailable = (model: string, isUnavailable: boolean | undefined) =>
     isUnavailable ? gt`${{ model }} (Unavailable)` : model;
   const triggerLabel = selectedModel
