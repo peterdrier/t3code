@@ -120,26 +120,28 @@ export interface ModelSwitchChange {
  * effort. The composer omits an untouched effort, so an unset effort reads as the model's default.
  */
 export function resolveModelSwitchChange(
-  modelSwitch: OrchestrationV2ModelSwitch,
+  { from, to }: OrchestrationV2ModelSwitch,
   providers: ReadonlyArray<ServerProvider>,
 ): ModelSwitchChange | null {
-  // An alias and the model it stands for are the same model.
-  const listed = (selection: ModelSelection) => ({
-    ...selection,
-    model: modelLabelOf(selection, providers)?.slug ?? selection.model,
-  });
-  const from = listed(modelSwitch.from);
-  const to = listed(modelSwitch.to);
-  const modelsOf = (selection: ModelSelection) =>
-    providers.find((provider) => provider.instanceId === selection.instanceId)?.models;
-  const fromEffort = resolveEffort(from, modelsOf(from));
-  const toEffort = resolveEffort(to, modelsOf(to));
-  const modelChanged = from.model !== to.model;
+  const fromModel = findListedModel(from, providers);
+  const toModel = findListedModel(to, providers);
+  const fromEffort = resolveEffort(from, fromModel);
+  const toEffort = resolveEffort(to, toModel);
+  const modelChanged = (fromModel?.slug ?? from.model) !== (toModel?.slug ?? to.model);
   const effort =
     fromEffort && toEffort && fromEffort.value !== toEffort.value
       ? { from: fromEffort.label, to: toEffort.label }
       : null;
   return modelChanged || effort ? { modelChanged, effort } : null;
+}
+
+/** By ID or alias only: two different models can share a display name. */
+function findListedModel(selection: ModelSelection, providers: ReadonlyArray<ServerProvider>) {
+  const models = providers.find((provider) => provider.instanceId === selection.instanceId)?.models;
+  return (
+    models?.find((model) => model.slug === selection.model) ??
+    models?.find((model) => model.aliases?.includes(selection.model))
+  );
 }
 
 /**
@@ -153,33 +155,28 @@ export function resolveModelSwitchLabel(
   const change = resolveModelSwitchChange(modelSwitch, providers);
   if (change === null) return null;
   const nameOf = (selection: ModelSelection) =>
-    modelLabelOf(selection, providers)?.name ?? selection.model;
+    resolveModelLabel(
+      providers.find((provider) => provider.instanceId === selection.instanceId),
+      selection.model,
+    )?.name ?? selection.model;
   const describe = (selection: ModelSelection, effort: string | undefined) =>
     [change.modelChanged ? nameOf(selection) : null, effort].filter(Boolean).join(" ");
   return `${describe(modelSwitch.from, change.effort?.from)} → ${describe(modelSwitch.to, change.effort?.to)}`;
 }
 
-function modelLabelOf(selection: ModelSelection, providers: ReadonlyArray<ServerProvider>) {
-  return resolveModelLabel(
-    providers.find((candidate) => candidate.instanceId === selection.instanceId),
-    selection.model,
-  );
-}
-
-/** The composer's reasoning control for the model; stated values only when the catalog lacks it. */
+/** The composer's reasoning control for the model; an ID the catalog lacks keeps its stated value. */
 function resolveEffort(
   selection: ModelSelection,
-  models: ReadonlyArray<ServerProviderModel> | undefined,
+  model: ServerProviderModel | undefined,
 ): { readonly value: string; readonly label: string } | undefined {
-  const model = models?.find((candidate) => candidate.slug === selection.model);
-  if (model === undefined) {
+  const descriptor = model?.capabilities?.optionDescriptors?.find(isReasoningSelect);
+  if (descriptor === undefined) {
+    if (model?.slug === selection.model) return undefined;
     const value = REASONING_EFFORT_OPTION_IDS.map((id) =>
       getModelSelectionStringOptionValue(selection, id),
     ).find((candidate) => candidate !== undefined);
     return value === undefined ? undefined : { value, label: statedEffortLabel(value) };
   }
-  const descriptor = model.capabilities?.optionDescriptors?.find(isReasoningSelect);
-  if (descriptor === undefined) return undefined;
   const value =
     getModelSelectionStringOptionValue(selection, descriptor.id) ??
     getProviderOptionCurrentValue(descriptor, selection);

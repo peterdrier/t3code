@@ -2646,6 +2646,7 @@ function renderFeedEntry(
     return (
       <ThreadHandoffRow
         environmentId={props.environmentId}
+        cwd={props.workspaceRoot}
         projectedItem={entry.activities[0]!.projectedItem}
         iconColor={iconSubtleColor}
         surfaceColor={props.screenColor}
@@ -2750,7 +2751,11 @@ function renderFeedEntry(
         ? message.projectedItem.item.modelSwitch
         : undefined;
     const modelSwitchNote = modelSwitch ? (
-      <ThreadModelSwitchNote environmentId={props.environmentId} modelSwitch={modelSwitch} />
+      <ThreadModelSwitchNote
+        environmentId={props.environmentId}
+        cwd={props.workspaceRoot}
+        modelSwitch={modelSwitch}
+      />
     ) : null;
 
     if (isUser && props.workflowOpening?.messageId === message.id) {
@@ -5699,6 +5704,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
                   {props.pendingHandoff ? (
                     <ThreadHandoffDivider
                       environmentId={props.environmentId}
+                      cwd={props.workspaceRoot}
                       endpoints={props.pendingHandoff}
                       iconColor={iconSubtleColor}
                       surfaceColor={screenColor}

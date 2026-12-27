@@ -33,6 +33,7 @@ import {
   type HandoffTimelineRun,
   resolveModelSwitchLabel,
 } from "@t3tools/client-runtime/handoff";
+import { resolveProvidersForCwd } from "@t3tools/client-runtime/providerSkills";
 import {
   formatSubagentDisplayTitle,
   subagentCardDetail,
@@ -88,6 +89,7 @@ export type { HandoffTimelineRun } from "@t3tools/client-runtime/handoff";
 export function V2LifecycleRow(props: {
   readonly item: OrchestrationV2TurnItem;
   readonly environmentId: EnvironmentId;
+  readonly cwd: string | undefined;
   readonly resourceSummary?: boolean | undefined;
   readonly runs: ReadonlyArray<HandoffTimelineRun>;
   readonly onRetryWorkspacePreparation?: (() => void) | undefined;
@@ -142,6 +144,7 @@ export function V2LifecycleRow(props: {
     return (
       <HandoffRow
         environmentId={props.environmentId}
+        cwd={props.cwd}
         endpoints={resolveHandoffEndpoints(item, props.runs)}
         failed={item.status === "failed"}
       />
@@ -806,13 +809,14 @@ const noSwitchProviders = Atom.make(EMPTY_SERVER_PROVIDERS);
 /** A same-harness model or effort change. Shows only what changed. */
 export function useModelSwitchNote(
   environmentId: EnvironmentId,
+  cwd: string | undefined,
   modelSwitch: OrchestrationV2ModelSwitch | undefined,
 ) {
   const providers = useAtomValue(
     modelSwitch ? providersIgnoringCheckedAtAtom(environmentId) : noSwitchProviders,
   );
   if (!modelSwitch) return null;
-  const label = resolveModelSwitchLabel(modelSwitch, providers);
+  const label = resolveModelSwitchLabel(modelSwitch, resolveProvidersForCwd(providers, cwd));
   if (label === null) return null;
   return (
     <span className="min-w-0 text-end text-xs text-muted-foreground wrap-break-word">{label}</span>
@@ -832,7 +836,7 @@ export function PendingMergeBackRow() {
 
 export function HandoffRow(props: {
   readonly environmentId: EnvironmentId;
-  readonly cwd?: string | null;
+  readonly cwd: string | null | undefined;
   readonly endpoints: HandoffEndpoints;
   readonly pending?: boolean;
   readonly failed?: boolean;

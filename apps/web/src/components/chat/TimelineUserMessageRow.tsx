@@ -432,7 +432,7 @@ export function UserMessageRow({ row }: { row: Extract<TimelineRow, { kind: "mes
   const ctx = use(TimelineRowCtx);
   const item = row.projectedItem?.item;
   const modelSwitch = item?.type === "user_message" ? item.modelSwitch : undefined;
-  const note = useModelSwitchNote(ctx.activeThreadEnvironmentId, modelSwitch);
+  const note = useModelSwitchNote(ctx.activeThreadEnvironmentId, ctx.workspaceRoot, modelSwitch);
   const specialRow =
     ctx.workflowOpening?.messageId === row.message.id ? (
       <WorkflowOpeningBlock

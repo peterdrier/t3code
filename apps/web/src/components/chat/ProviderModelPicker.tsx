@@ -2,6 +2,7 @@ import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { ResolvedKeybindingsConfig } from "@t3tools/contracts/keybindings";
 import { ANTIGRAVITY_DEFAULT_MODEL } from "@t3tools/contracts/model";
 import type { ProviderInstanceId, ProviderDriverKind } from "@t3tools/contracts/providerInstance";
+import { formatModelSlugName } from "@t3tools/shared/model";
 import { RegistryContext } from "@effect/atom-react";
 import { T, useGT, plural, part } from "gt-react";
 import {
@@ -183,7 +184,7 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
     ? getTriggerDisplayModelName(selectedModel, activeEntry?.driverKind)
     : props.model === ANTIGRAVITY_DEFAULT_MODEL
       ? gt`Choose model`
-      : props.model || gt`Choose model`;
+      : formatModelSlugName(props.model) || gt`Choose model`;
   const withUnavailable = (model: string, isUnavailable: boolean | undefined) =>
     isUnavailable ? gt`${{ model }} (Unavailable)` : model;
   const triggerLabel = selectedModel
@@ -255,10 +256,10 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
       entry,
       label: model
         ? withUnavailable(getTriggerDisplayModelName(model, entry?.driverKind), model.isUnavailable)
-        : selection.model,
+        : formatModelSlugName(selection.model),
       fullLabel: model
         ? withUnavailable(getDisplayModelName(model), model.isUnavailable)
-        : selection.model,
+        : formatModelSlugName(selection.model),
     };
   });
   const multipleLabel = selectedEntries

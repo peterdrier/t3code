@@ -7,6 +7,7 @@ import type {
 } from "@t3tools/contracts/orchestrationV2";
 import type { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import {
+  resolveSubagentCwd,
   resolveSubagentWorkspace,
   subagentCardPreview,
 } from "@t3tools/client-runtime/state/subagent-display";
@@ -54,6 +55,7 @@ export function SubagentTooltipContent(props: {
     props.modelSelection ??
     (props.origin === "app_owned" ? props.childThread?.modelSelection : undefined);
   const { providerInstanceId } = props;
+  const cwd = resolveSubagentCwd(props);
   const label = useModelLabel({
     environmentId: props.environmentId,
     selection: {
@@ -61,12 +63,14 @@ export function SubagentTooltipContent(props: {
       model: (props.model?.trim() ? props.modelSelection : childSelection)?.model ?? "",
     },
     reportedModel: props.model,
+    cwd,
   });
   const selected = useModelLabel(
     childSelection
       ? {
           environmentId: props.environmentId,
           selection: { instanceId: providerInstanceId, model: childSelection.model },
+          cwd,
         }
       : null,
   );

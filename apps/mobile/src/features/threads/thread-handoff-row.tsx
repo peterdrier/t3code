@@ -7,6 +7,7 @@ import {
   type HandoffEndpoints,
 } from "@t3tools/client-runtime/handoff";
 import { resolveModelLabel } from "@t3tools/client-runtime/model-label";
+import { resolveProvidersForCwd } from "@t3tools/client-runtime/providerSkills";
 import {
   normalizeProviderAccentColor,
   resolveProviderInstanceDisplayName,
@@ -110,16 +111,21 @@ export function ThreadMovedDivider(props: {
 /** A same-harness model or effort change, under the message that made it. Shows only what changed. */
 export function ThreadModelSwitchNote(props: {
   environmentId: EnvironmentId;
+  cwd: string | null | undefined;
   modelSwitch: OrchestrationV2ModelSwitch;
 }) {
   const providers = useAtomValue(serverEnvironment.providersValueAtom(props.environmentId)) ?? [];
-  const label = resolveModelSwitchLabel(props.modelSwitch, providers);
+  const label = resolveModelSwitchLabel(
+    props.modelSwitch,
+    resolveProvidersForCwd(providers, props.cwd),
+  );
   if (label === null) return null;
   return <Text className="mt-1 pr-0.5 text-right text-xs text-foreground-muted">{label}</Text>;
 }
 
 export function ThreadHandoffRow(props: {
   environmentId: EnvironmentId;
+  cwd: string | null | undefined;
   projectedItem: OrchestrationV2ProjectedTurnItem;
   iconColor: ColorValue;
   surfaceColor: string;
@@ -136,6 +142,7 @@ export function ThreadHandoffRow(props: {
   return (
     <ThreadHandoffDivider
       environmentId={props.environmentId}
+      cwd={props.cwd}
       endpoints={endpoints}
       iconColor={color}
       surfaceColor={props.surfaceColor}
@@ -147,6 +154,7 @@ export function ThreadHandoffRow(props: {
 
 export function ThreadHandoffDivider(props: {
   environmentId: EnvironmentId;
+  cwd: string | null | undefined;
   endpoints: HandoffEndpoints;
   iconColor: ColorValue;
   surfaceColor: string;
@@ -156,7 +164,7 @@ export function ThreadHandoffDivider(props: {
   const config = useAtomValue(serverEnvironment.configValueAtom(props.environmentId));
   const { endpoints } = props;
   const endpointProps = {
-    providers: (config?.providers ?? []).map((provider) => {
+    providers: resolveProvidersForCwd(config?.providers ?? [], props.cwd).map((provider) => {
       const rawConfig = config?.settings.providerInstances[provider.instanceId]?.config;
       const instanceConfig =
         rawConfig !== null && typeof rawConfig === "object"

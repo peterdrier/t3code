@@ -10,6 +10,7 @@ import { threadKey } from "@t3tools/client-runtime/state/entities";
 import {
   formatSubagentDisplayTitle,
   resolveSubagentMetadata,
+  resolveSubagentProvider,
   subagentCardDetail,
   subagentDetailPreview,
   summarizeSubagentStatuses,
@@ -486,15 +487,19 @@ function SubagentRowItem(props: {
   const driver = provider?.driver ?? subagent?.driver;
   const childProject =
     childShell?.projectId !== undefined ? ctx.projectsById.get(childShell.projectId) : undefined;
+  const workspace = {
+    parentThread: ctx.currentThread,
+    childThread: childShell,
+    parentProject: ctx.currentProject,
+    childProject,
+  };
   const metadata = resolveSubagentMetadata(
     {
       model: subagent?.model ?? null,
+      executedModel: subagent?.executedModel,
       modelSelection: metadataSelection,
-      provider,
-      parentThread: ctx.currentThread,
-      childThread: childShell,
-      parentProject: ctx.currentProject,
-      childProject,
+      provider: resolveSubagentProvider(provider, workspace),
+      ...workspace,
     },
     m,
   );
@@ -719,7 +724,7 @@ function SubagentRowItem(props: {
               <SubagentTooltipContent
                 environmentId={ctx.threadRef.environmentId}
                 title={title}
-                model={subagent.model ?? null}
+                model={subagent.executedModel ?? subagent.model}
                 providerInstanceId={providerInstanceId}
                 origin={subagent.origin}
                 modelSelection={metadataSelection}

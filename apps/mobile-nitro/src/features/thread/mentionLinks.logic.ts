@@ -2,6 +2,7 @@ import {
   collectComposerModelMentions,
   formatComposerModelMention,
 } from "@t3tools/client-runtime/composer-model-mentions";
+import { getDisplayModelName } from "@t3tools/client-runtime/model-label";
 import { formatProviderSkillDisplayName } from "@t3tools/shared/inlineSkills";
 
 import { type MarkdownLinkEntry, markdownLinkPill } from "../markdown/markdownDocument.ts";
@@ -87,14 +88,9 @@ export function mentionModels(
       .filter((model) => sources.has(formatComposerModelMention(provider.instanceId, model.slug)))
       .map((model) => {
         const qualifier = model.subProvider?.trim();
-        const label = qualifier
-          ? model.name
-              .replace(new RegExp(`^${escapeRegExp(qualifier)}(?:\\s*[.:/-]\\s*|\\s+)`, "iu"), "")
-              .trim() || model.name
-          : model.name;
         return {
           source: formatComposerModelMention(provider.instanceId, model.slug),
-          label,
+          label: getDisplayModelName(model),
           providerLabel: qualifier || provider.displayName || provider.instanceId,
           driver: provider.driver,
         };

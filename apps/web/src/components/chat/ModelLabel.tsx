@@ -27,7 +27,8 @@ export function ModelLabel({
   selection,
   cwd,
   ...view
-}: ModelLabelTarget & Omit<ModelLabelViewProps, "account" | "children" | "effort">) {
+}: Pick<ModelLabelTarget, "environmentId" | "selection" | "cwd"> &
+  Omit<ModelLabelViewProps, "account" | "children" | "effort">) {
   const { account, name } = useModelLabel({ environmentId, selection, cwd });
   if (account === null || name === null) return null;
   return (

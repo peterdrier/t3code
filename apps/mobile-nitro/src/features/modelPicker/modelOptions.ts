@@ -1,3 +1,4 @@
+import { resolveModelLabel } from "@t3tools/client-runtime/model-label";
 import { resolveModelShortName } from "@t3tools/client-runtime/provider-clients";
 import { resolveProviderInstanceDisplayName } from "@t3tools/client-runtime/state/provider-instance-display";
 import type { ProjectId } from "@t3tools/contracts/baseSchemas";
@@ -65,6 +66,14 @@ export function findModelOption(
         option.selection.instanceId === selection.instanceId && option.selection.model === slug,
     ) ?? null
   );
+}
+
+/** What to call the selected model, also when no row lists it. */
+export function selectedModelName(config: ServerConfig | null, selection: ModelSelection | null) {
+  const provider = config?.providers.find(
+    (candidate) => candidate.instanceId === selection?.instanceId,
+  );
+  return resolveModelLabel(provider, selection?.model)?.name ?? null;
 }
 
 /**

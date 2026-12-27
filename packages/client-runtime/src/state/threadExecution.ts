@@ -413,8 +413,12 @@ export function formatSelectedEffort(
     ),
     ...REASONING_EFFORT_OPTION_IDS,
   ];
+  const stated = selection?.options && {
+    ...selection,
+    options: withLegacyUltracodeEffort(descriptors, selection.options),
+  };
   for (const id of ids) {
-    const value = getModelSelectionStringOptionValue(selection, id);
+    const value = getModelSelectionStringOptionValue(stated, id);
     if (!value || value === DEFAULT_VARIANT_CHOICE_ID) continue;
     const descriptor = descriptors.find((candidate) => candidate.id === id);
     return descriptor?.type === "select"

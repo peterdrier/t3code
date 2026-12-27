@@ -4,7 +4,10 @@ import {
   resolveProviderInstanceDisplayName,
   shouldShowInstanceBadge,
 } from "@t3tools/client-runtime/state/provider-instance-display";
-import { resolveSubagentMetadata } from "@t3tools/client-runtime/state/subagent-display";
+import {
+  resolveSubagentMetadata,
+  resolveSubagentProvider,
+} from "@t3tools/client-runtime/state/subagent-display";
 import { formatSubagentEffort } from "@t3tools/client-runtime/state/thread-execution";
 import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
 import type { OrchestrationProjectShell } from "@t3tools/contracts/orchestrationProject";
@@ -31,6 +34,7 @@ type SubagentRowSubagent = Pick<
   | "threadId"
   | "childThreadId"
   | "model"
+  | "executedModel"
   | "modelSelection"
   | "providerInstanceId"
   | "title"
@@ -336,17 +340,16 @@ function ResolvedSubagentMetadataSegments(props: {
 }) {
   const { subagent, subagentProvider, parent, child, parentProject, childProject } = props;
   const messages = useMessages();
-  const { provider } = subagentProvider;
+  const threads = { parentThread: parent, childThread: child, parentProject, childProject };
+  const provider = resolveSubagentProvider(subagentProvider.provider, threads);
   const selection = subagent.modelSelection;
   const { modelLabel, modelSlug, workspace } = resolveSubagentMetadata(
     {
       model: subagent.model,
+      executedModel: subagent.executedModel,
       modelSelection: selection,
       provider,
-      parentThread: parent,
-      childThread: child,
-      parentProject,
-      childProject,
+      ...threads,
     },
     messages,
   );

@@ -16,7 +16,7 @@ import type { ServerConfig as T3ServerConfig } from "@t3tools/contracts/server";
 import { resolveReportedProviderEnabled } from "@t3tools/contracts/settings";
 import { normalizeSelectionOptions } from "@t3tools/shared/model";
 import { withStoredModelOptions } from "@t3tools/client-runtime/model-option-memory";
-import { resolveModelShortName } from "@t3tools/client-runtime/provider-clients";
+import { getTriggerDisplayModelName, resolveModelLabel } from "@t3tools/client-runtime/model-label";
 import { resolveProvidersForCwd } from "@t3tools/client-runtime/providerSkills";
 import { resolveUnstartedThreadModelSelection } from "@t3tools/client-runtime/state/unstarted-thread-model";
 
@@ -479,12 +479,11 @@ function computeModelOptions(
       models.sort((a, b) => (order.get(a.slug) ?? Infinity) - (order.get(b.slug) ?? Infinity));
     for (const model of models) {
       const key = `${provider.instanceId}:${model.slug}`;
-      const shortName = resolveModelShortName(model, provider.driver);
       options.set(key, {
         key,
         slug: model.slug,
         label: model.name,
-        ...(shortName ? { shortName } : {}),
+        shortName: getTriggerDisplayModelName(model, provider.driver),
         subtitle: model.subProvider ?? "",
         providerKey: provider.instanceId,
         providerLabel,
@@ -545,9 +544,7 @@ function computeModelOptions(
           displayName: provider?.displayName ?? instanceConfig?.displayName,
           instanceId: fallbackModelSelection.instanceId,
         });
-      const shortName = model
-        ? resolveModelShortName(model, isProviderDriverKind(providerDriver) ? providerDriver : null)
-        : undefined;
+      const shortName = resolveModelLabel(provider, fallbackModelSelection.model)?.name;
       options.set(key, {
         key,
         slug,

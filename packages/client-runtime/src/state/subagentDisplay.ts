@@ -8,6 +8,7 @@ import type { ServerProvider } from "@t3tools/contracts/server";
 import { fileDisplayName } from "@t3tools/shared/path";
 import { graphemeCutIndex, trimCutPrefix } from "@t3tools/shared/String";
 import { resolveModelLabel } from "../modelLabel.ts";
+import { resolveProvidersForCwd } from "../providerSkills.ts";
 import { isTerminalSubagentStatus } from "./subagentRuntime.ts";
 import { mSource, msg, plural, part } from "gt-i18n";
 import type { M } from "gt-i18n";
@@ -98,17 +99,40 @@ interface SubagentWorkspaceInput {
 export function resolveSubagentMetadata(
   input: SubagentWorkspaceInput & {
     readonly model: string | null;
+    /** What the provider says ran, when that isn't the model asked for. */
+    readonly executedModel?: string | undefined;
     readonly modelSelection?: Pick<ModelSelection, "model"> | undefined;
     readonly provider?: Pick<ServerProvider, "driver" | "models"> | null | undefined;
   },
   resolve: M = mSource,
 ) {
-  const label = resolveModelLabel(input.provider, input.model, input.modelSelection?.model);
+  const label = resolveModelLabel(
+    input.provider,
+    input.executedModel ?? input.model,
+    input.modelSelection?.model,
+  );
   return {
     modelLabel: label?.name ?? resolve(msg("Not reported")),
     modelSlug: label?.slug ?? null,
     workspace: resolveSubagentWorkspace(input, resolve),
   };
+}
+
+/** The folder a subagent works in. Its own provider config can list models others don't. */
+export function resolveSubagentCwd(input: SubagentWorkspaceInput): string | undefined {
+  return (
+    input.childThread?.worktreePath ??
+    input.childProject?.workspaceRoot ??
+    input.parentThread?.worktreePath ??
+    input.parentProject?.workspaceRoot
+  );
+}
+
+export function resolveSubagentProvider<P extends ServerProvider>(
+  provider: P | undefined,
+  input: SubagentWorkspaceInput,
+): P | undefined {
+  return provider && resolveProvidersForCwd([provider], resolveSubagentCwd(input))[0];
 }
 
 /** The project and checkout a subagent works in, where they differ from its parent's. */

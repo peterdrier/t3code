@@ -6,7 +6,10 @@ import {
   shouldShowInstanceBadge,
 } from "@t3tools/client-runtime/state/provider-instance-display";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
-import { resolveSubagentMetadata } from "@t3tools/client-runtime/state/subagent-display";
+import {
+  resolveSubagentMetadata,
+  resolveSubagentProvider,
+} from "@t3tools/client-runtime/state/subagent-display";
 import { isActiveSubagentStatus } from "@t3tools/client-runtime/state/subagentRuntime";
 import { formatSubagentEffort } from "@t3tools/client-runtime/state/thread-execution";
 import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
@@ -35,7 +38,13 @@ import type { SubagentRowTone } from "./threadAgentsPresentation.ts";
 
 type MetaSubagent = Pick<
   OrchestrationV2Subagent,
-  "threadId" | "childThreadId" | "model" | "modelSelection" | "providerInstanceId" | "remoteChild"
+  | "threadId"
+  | "childThreadId"
+  | "model"
+  | "executedModel"
+  | "modelSelection"
+  | "providerInstanceId"
+  | "remoteChild"
 > & {
   readonly driver?: OrchestrationV2Subagent["driver"] | undefined;
 };
@@ -372,17 +381,16 @@ function ResolvedSubagentMetadataSegments(props: {
   const { subagent, subagentProvider, parent, child, parentProject, childProject } = props;
   const theme = useTheme();
   const m = useMessages();
-  const { provider } = subagentProvider;
+  const threads = { parentThread: parent, childThread: child, parentProject, childProject };
+  const provider = resolveSubagentProvider(subagentProvider.provider, threads);
   const selection = subagent.modelSelection;
   const { modelLabel, modelSlug, workspace } = resolveSubagentMetadata(
     {
       model: subagent.model,
+      executedModel: subagent.executedModel,
       modelSelection: selection,
       provider,
-      parentThread: parent,
-      childThread: child,
-      parentProject,
-      childProject,
+      ...threads,
     },
     m,
   );

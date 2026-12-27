@@ -1,6 +1,6 @@
 import { useGT } from "gt-react";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import { ProviderInstanceId, type ProviderDriverKind } from "@t3tools/contracts/providerInstance";
+import type { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import * as Option from "effect/Option";
 import * as Atom from "effect/reactivity/Atom";
 
@@ -46,7 +46,8 @@ export function ModelMentionChip(props: {
 }) {
   const gt = useGT();
   const { model } = props;
-  const instanceId = ProviderInstanceId.make(props.instanceId);
+  // Typed by anyone in a message, so it can be longer than an ID may be. It is only looked up.
+  const instanceId = props.instanceId as ProviderInstanceId;
   const details = useModelLabel(
     props.environmentId
       ? { environmentId: props.environmentId, selection: { instanceId, model } }

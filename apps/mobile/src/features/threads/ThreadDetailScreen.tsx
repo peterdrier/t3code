@@ -171,6 +171,7 @@ import {
 } from "../../state/use-composer-drafts";
 import type { AttachPreviewFile } from "../../lib/mediaActionsSource";
 import type { ComposerMediaSource } from "../../lib/composerImages";
+import { serverConfigForCwd } from "../../lib/modelOptions";
 import { RenderErrorBoundary, RenderFailureView } from "../../components/RenderErrorBoundary";
 import {
   ANDROID_READING_MAX_WIDTH,
@@ -1539,7 +1540,10 @@ function ThreadDetailBody(
       : isSplitLayout
         ? CHAT_CONTENT_MAX_WIDTH
         : undefined;
-  const providerSubagentProvider = props.serverConfig?.providers.find(
+  const providerSubagentProvider = serverConfigForCwd(
+    props.serverConfig,
+    props.threadCwd ?? props.projectWorkspaceRoot,
+  )?.providers.find(
     (provider) => provider.instanceId === props.selectedThread.modelSelection.instanceId,
   );
   const providerSubagentModel = resolveModelLabel(
