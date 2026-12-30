@@ -1,13 +1,15 @@
 // oxlint-disable effecttsgo/global-date -- A fixed instant keeps calendar-window assertions deterministic.
 import { describe, expect, it, vi } from "vite-plus/test";
-import type { UsageSource } from "@t3tools/contracts/usage";
+import type { UsageSource, UsageStep } from "@t3tools/contracts/usage";
 
 import {
   formatRelativeHourShort,
   formatTokens,
   makeWindow,
+  usageChart,
   usageSourceMessages,
 } from "./usageFormat.ts";
+import { UsagePeriodTotals } from "./usageMerge.ts";
 
 function malformedSource(count: number, overrides: Partial<UsageSource> = {}): UsageSource {
   return {
@@ -96,5 +98,35 @@ describe("hourly usage formatting", () => {
     expect(window.resolution).toBe("hour");
     expect(window.sinceTime).toBe("2026-08-10T12:37:00.000Z");
     expect(window.untilTime).toBe("2026-08-11T12:37:00.000Z");
+  });
+
+  it("charts any timeframe by any step", () => {
+    const now = new Date(2026, 7, 11, 12, 37);
+    const chart = (days: number, step: UsageStep, used: readonly string[]) => {
+      const periods = used.map((start) => {
+        const totals = new UsagePeriodTotals(start);
+        totals.add("claude", { costUsd: 1, totalTokens: 1 });
+        return totals;
+      });
+      return usageChart(makeWindow(days, now, step), { periods, step }).periods;
+    };
+    const starts = (days: number, step: UsageStep) =>
+      chart(days, step, []).map(({ start }) => start);
+
+    expect(starts(1, "5min")).toHaveLength(24 * 12);
+    // The rest of today is left out.
+    expect(starts(2, "hour")).toHaveLength(24 + 13);
+    expect(starts(14, "week")).toEqual(["2026-07-29", "2026-08-03", "2026-08-10"]);
+    expect(starts(365, "month")).toHaveLength(13);
+    expect(
+      chart(60, "month", ["2026-07-31", "2026-08-01", "2026-08-11"]).map((period) => [
+        period.start,
+        period.costUsd,
+      ]),
+    ).toEqual([
+      ["2026-06-13", 0],
+      ["2026-07-01", 1],
+      ["2026-08-01", 2],
+    ]);
   });
 });

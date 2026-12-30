@@ -3,7 +3,7 @@ import { toggleUsageProvider } from "@t3tools/client-runtime/state/usage";
 import { usageProgress } from "@t3tools/client-runtime/state/usage-progress";
 import type { UsageAccessPrompt } from "@t3tools/client-runtime/state/usage-access";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { UsageProviderKind } from "@t3tools/contracts/usage";
+import type { UsageProviderKind, UsageStep } from "@t3tools/contracts/usage";
 import {
   formatCount,
   formatPercent,
@@ -405,12 +405,13 @@ export function UsageScreen() {
       const dim = (node: ReactNode) => (
         <View style={{ opacity: progress.dimmed ? 0.5 : 1 }}>{node}</View>
       );
-      const { periods, rows } = usageChart(window, merged);
+      const { step, periods, rows } = usageChart(window, merged);
       add(
         "chart",
         dim(
           <ChartCard
             merged={merged}
+            step={step}
             periods={periods}
             metric={metric}
             timeZone={window.timeZone}
@@ -589,6 +590,7 @@ function UsageSummary(props: { readonly merged: MergedUsage; readonly metric: Us
 
 function ChartCard(props: {
   readonly merged: MergedUsage;
+  readonly step: UsageStep;
   readonly periods: readonly UsagePeriod[];
   readonly metric: UsageChartMetric;
   readonly timeZone: string;
@@ -600,7 +602,9 @@ function ChartCard(props: {
   const [scrubIndex, setScrubIndex] = useState<number | null>(null);
   const hasActivity = props.periods.some((period) => period.totalTokens > 0);
   const axisLabel = (period: UsagePeriod | undefined) =>
-    period === undefined ? "" : formatPeriodShort(period.start, props.timeZone, true, locale);
+    period === undefined
+      ? ""
+      : formatPeriodShort(period.start, props.step, props.timeZone, true, locale);
 
   const chartDays = buildChartDays(props.periods, props.metric);
   const scrubbed =

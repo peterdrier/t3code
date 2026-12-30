@@ -241,7 +241,11 @@ export function formatUsageDay(formatter: Intl.DateTimeFormat, at: Date | number
   return `${year}-${month}-${day}`;
 }
 
-const STEP_MINUTES: Partial<Record<UsageStep, number>> = { hour: 60, "6hours": 6 * 60 };
+const STEP_MINUTES: Partial<Record<UsageStep, number>> = {
+  "5min": 5,
+  hour: 60,
+  "6hours": 6 * 60,
+};
 
 /** The length of a step shorter than a day, which servers bucket by; undefined for the others. */
 export function usageStepMinutes(step: UsageStep | undefined): number | undefined {
@@ -281,6 +285,11 @@ function enumeratePeriods(window: UsageSummaryInput, step: UsageStep): readonly 
     );
   }
   const days = enumerateDays(window.sinceDay, window.untilDay);
+  if (step === "week" || step === "month") {
+    const starts = (day: string) =>
+      step === "month" ? day.endsWith("-01") : new Date(day).getUTCDay() === 1;
+    return days.filter((day, index) => index === 0 || starts(day));
+  }
   if (stepMinutes === undefined) return days;
   return days.flatMap((day) =>
     Array.from({ length: (24 * 60) / stepMinutes }, (_, index) =>
@@ -401,12 +410,24 @@ export function formatDateTimeShort(
 /** Names a period of a `usageChart`. */
 export function formatPeriodShort(
   start: string,
+  step: UsageStep,
   timeZone?: string,
   hour12 = true,
   locale?: string,
 ): string {
   if (!start.includes("T")) return formatDayShort(start, locale);
-  return start.endsWith("Z")
+  const isInstant = start.endsWith("Z");
+  if (step === "5min") {
+    const format = dateTimeFormatter(formatLocale(locale), {
+      ...(isInstant ? (timeZone === undefined ? {} : { timeZone }) : { timeZone: "UTC" }),
+      month: "short",
+      day: "numeric",
+      ...hourOptions(hour12),
+      minute: "2-digit",
+    });
+    return format.format(new Date(isInstant ? start : `${start}Z`));
+  }
+  return isInstant
     ? formatHourShort(start, timeZone, hour12, locale)
     : formatDateTimeShort(`${start}Z`, "UTC", hour12, locale);
 }
@@ -444,7 +465,7 @@ export function formatRelativeHourShort(
 /** The step each period choice charts by. Days for the rest. */
 const PRESET_STEPS: Readonly<Record<number, UsageStep>> = { 1: "hour", 7: "6hours" };
 
-/** The past 24 hours for one day, and whole calendar days through today for more. */
+/** The past 24 hours for one day in shorter steps; otherwise whole calendar days through today. */
 export function makeWindow(
   days: number,
   now = new Date(),
@@ -469,7 +490,8 @@ export function makeWindow(
     });
   }
   const untilDay = formatUsageDay(format, now);
-  if (days === 1) {
+  const stepMinutes = usageStepMinutes(step);
+  if (days === 1 && stepMinutes !== undefined) {
     const untilTimeMs = Math.floor(now.getTime() / 60_000) * 60_000;
     const sinceTimeMs = untilTimeMs - 24 * HOUR_MS;
     const sinceTime = new Date(sinceTimeMs);
@@ -489,7 +511,6 @@ export function makeWindow(
     .split("-")
     .map((part) => Number.parseInt(part, 10));
   const start = new Date(Date.UTC(year, month - 1, dayOfMonth - (days - 1)));
-  const stepMinutes = usageStepMinutes(step);
   return {
     sinceDay: UsageDay.make(start.toISOString().slice(0, 10)),
     untilDay: UsageDay.make(untilDay),

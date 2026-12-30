@@ -36,7 +36,7 @@ export type UsageDay = typeof UsageDay.Type;
 export const UsageResolution = Schema.Literals(["day", "hour"]);
 export type UsageResolution = typeof UsageResolution.Type;
 
-export const UsageStep = Schema.Literals(["hour", "6hours", "day"]);
+export const UsageStep = Schema.Literals(["5min", "hour", "6hours", "day", "week", "month"]);
 export type UsageStep = typeof UsageStep.Type;
 
 export const UsageCostSource = Schema.Literals(["providerReported", "modelPriced", "unpriced"]);

@@ -438,12 +438,12 @@ export function UsageProviderChart({
     metric === "tokens" ? formatTokens(value, locale) : formatUsd(value, locale);
   const formatPeriod = (period: string) =>
     resolution === "hour"
-      ? formatPeriodShort(period, timeZone, hour12, locale)
+      ? formatPeriodShort(period, chart.step, timeZone, hour12, locale)
       : formatDayShort(period.slice(0, 10), locale);
   const formatTooltipPeriod = (period: string) =>
-    resolution === "hour" && untilTime !== undefined
+    resolution === "hour" && chart.step === "hour" && untilTime !== undefined
       ? formatRelativeHourShort(period, untilTime, timeZone, hour12, m, locale)
-      : formatPeriodShort(period, timeZone, hour12, locale);
+      : formatPeriodShort(period, chart.step, timeZone, hour12, locale);
 
   return (
     <div className="flex flex-col gap-1">
