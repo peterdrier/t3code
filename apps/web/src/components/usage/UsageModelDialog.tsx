@@ -1,6 +1,6 @@
 import type { UsageSummaryInput } from "@t3tools/contracts/usage";
 import { T, useGT, useLocale, Var, plural, part } from "gt-react";
-import { formatPercent, formatTokens, formatUsd } from "@t3tools/shared/usageFormat";
+import { formatPercent, formatTokens, formatUsd, usageChart } from "@t3tools/shared/usageFormat";
 import { isModelCostUnknown, type ModelTotals } from "@t3tools/shared/usageMerge";
 
 import {
@@ -105,7 +105,7 @@ export function UsageModelDialog({
             <UsageProviderChart
               providers={providers}
               window={window}
-              merged={usage}
+              chart={usageChart(window, usage)}
               metric={costUnknown ? "tokens" : metric}
               hour12={hour12}
             />

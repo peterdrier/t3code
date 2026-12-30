@@ -269,7 +269,9 @@ function claimSources(
         owner?.source.status !== "ok" ||
         Date.parse(environment.summary.readAt) <= Date.parse(owner.environment.summary.readAt) ||
         JSON.stringify(environment.summary.modelFilter) !==
-          JSON.stringify(owner.environment.summary.modelFilter)
+          JSON.stringify(owner.environment.summary.modelFilter) ||
+        // Five-minute cells never match the hours of a server without them.
+        (environment.summary.step === "5min") !== (owner.environment.summary.step === "5min")
       ) {
         continue;
       }

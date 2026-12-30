@@ -115,7 +115,7 @@ describe("hourly usage formatting", () => {
 
     expect(starts(1, "5min")).toHaveLength(24 * 12);
     // The rest of today is left out.
-    expect(starts(2, "hour")).toHaveLength(24 + 13);
+    expect(starts(2, "6hours")).toHaveLength(4 + 3);
     expect(starts(14, "week")).toEqual(["2026-07-29", "2026-08-03", "2026-08-10"]);
     expect(starts(365, "month")).toHaveLength(13);
     expect(

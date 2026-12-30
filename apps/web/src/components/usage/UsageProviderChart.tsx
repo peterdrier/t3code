@@ -3,13 +3,13 @@ import type { UsageProviderKind, UsageSummaryInput } from "@t3tools/contracts/us
 import { T, useGT, useLocale, useMessages } from "gt-react";
 import { useLayoutEffect, useRef, useState } from "react";
 
-import type { MergedUsage, UsagePeriod } from "@t3tools/shared/usageMerge";
+import type { UsagePeriod } from "@t3tools/shared/usageMerge";
 import {
   formatDayShort,
   formatPeriodShort,
   formatTokens,
   formatUsd,
-  usageChart,
+  type usageChart,
 } from "@t3tools/shared/usageFormat";
 import { formatRelativeHourShort } from "@t3tools/shared/usageFormatCopy";
 import { cn } from "~/lib/utils";
@@ -28,7 +28,7 @@ interface UsageProviderChartProps {
   readonly providers: readonly UsageProviderKind[];
   readonly loadingProviders?: ReadonlySet<UsageProviderKind>;
   readonly window: UsageSummaryInput;
-  readonly merged: MergedUsage;
+  readonly chart: ReturnType<typeof usageChart>;
   readonly metric: UsageChartMetric;
   readonly hour12: boolean;
 }
@@ -414,7 +414,7 @@ export function UsageProviderChart({
   providers,
   loadingProviders = NONE_LOADING,
   window,
-  merged,
+  chart,
   metric,
   hour12,
 }: UsageProviderChartProps) {
@@ -422,7 +422,6 @@ export function UsageProviderChart({
   const locale = useLocale();
   const m = useMessages();
   const { resolution, timeZone, untilTime } = window;
-  const chart = usageChart(window, merged);
   const periods = chart.periods.map(({ start }) => start);
   const { columns, scale, paths, stepX } = buildChart(
     chart.periods,

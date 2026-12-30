@@ -657,8 +657,8 @@ function UsageOverview({
     ),
     m,
   );
-  const { step, rows } = usageChart(shownWindow, merged);
-  const breakdownPeriods = rows.filter((row) => row.byProvider.size > 0).toReversed();
+  const chart = usageChart(shownWindow, merged);
+  const breakdownPeriods = chart.rows.filter((row) => row.byProvider.size > 0).toReversed();
   const breakdownModels =
     breakdown === "model" && metric === "tokens"
       ? sortModelsByTokens(merged.models)
@@ -803,11 +803,11 @@ function UsageOverview({
 
         <div className="flex min-w-0 flex-col gap-3">
           <h2 className="text-sm font-medium text-foreground">
-            {step === "hour"
+            {chart.step === "hour"
               ? metric === "tokens"
                 ? gt`Hourly processed tokens`
                 : gt`Hourly cost`
-              : step === "day"
+              : chart.step === "day"
                 ? metric === "tokens"
                   ? gt`Daily processed tokens`
                   : gt`Daily cost`
@@ -819,7 +819,7 @@ function UsageOverview({
             providers={activeProviders}
             loadingProviders={chartLoadingProviders}
             window={shownWindow}
-            merged={merged}
+            chart={chart}
             metric={metric}
             hour12={hour12}
           />
@@ -1047,7 +1047,7 @@ function UsageOverview({
                         {shownHourly
                           ? breakdownHourLabel(
                               period.start,
-                              rows,
+                              chart.rows,
                               shownWindow.timeZone,
                               hour12,
                               locale,

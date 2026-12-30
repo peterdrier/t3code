@@ -2786,7 +2786,7 @@ function computeUsageSummaryRevision(input: UsageSummaryInput, buckets: unknown)
         input.timeZone,
         input.sinceDay,
         input.untilDay,
-        input.resolution ?? "day",
+        bucketing(input),
         input.sinceTime ?? null,
         input.untilTime ?? null,
         input.modelFilter ?? null,

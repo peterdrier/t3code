@@ -310,9 +310,10 @@ function fillPeriods(
   const periods = enumeratePeriods(window, step)
     .filter((start) => untilTime === "" || start <= latest)
     .map((start) => new UsagePeriodTotals(start));
+  let index = 0;
   for (const { start, byProvider } of usage) {
-    const period = periods.findLast((candidate) => candidate.start <= start);
-    for (const [provider, totals] of byProvider) period?.add(provider, totals);
+    while (index + 1 < periods.length && periods[index + 1]!.start <= start) index += 1;
+    for (const [provider, totals] of byProvider) periods[index]?.add(provider, totals);
   }
   return periods;
 }
@@ -359,10 +360,14 @@ export function formatHourShort(
   timeZone?: string,
   hour12 = true,
   locale?: string,
+  withMinutes = false,
 ): string {
   const instant = new Date(hourStart);
   if (Number.isNaN(instant.getTime())) return hourStart;
-  const options = timeZone === undefined ? {} : { timeZone };
+  const options = {
+    ...(timeZone === undefined ? {} : { timeZone }),
+    ...(withMinutes ? { minute: "2-digit" as const } : {}),
+  };
   const intlLocale = formatLocale(locale);
   const hourFormat = dateTimeFormatter(intlLocale, {
     ...options,
@@ -381,13 +386,13 @@ export function formatHourShort(
     (offset) => wallHourFormat.format(new Date(instant.getTime() + offset)) === wallHour,
   );
 
-  if (!isRepeatedHour) return formatHour(hourFormat, instant, hour12);
+  if (!isRepeatedHour) return formatHour(hourFormat, instant, hour12 || withMinutes);
   const zonedHourFormat = dateTimeFormatter(intlLocale, {
     ...options,
     ...hourOptions(hour12),
     timeZoneName: "short",
   });
-  return formatHour(zonedHourFormat, instant, hour12);
+  return formatHour(zonedHourFormat, instant, hour12 || withMinutes);
 }
 
 export function formatDateTimeShort(
@@ -416,19 +421,8 @@ export function formatPeriodShort(
   locale?: string,
 ): string {
   if (!start.includes("T")) return formatDayShort(start, locale);
-  const isInstant = start.endsWith("Z");
-  if (step === "5min") {
-    const format = dateTimeFormatter(formatLocale(locale), {
-      ...(isInstant ? (timeZone === undefined ? {} : { timeZone }) : { timeZone: "UTC" }),
-      month: "short",
-      day: "numeric",
-      ...hourOptions(hour12),
-      minute: "2-digit",
-    });
-    return format.format(new Date(isInstant ? start : `${start}Z`));
-  }
-  return isInstant
-    ? formatHourShort(start, timeZone, hour12, locale)
+  return start.endsWith("Z")
+    ? formatHourShort(start, timeZone, hour12, locale, step === "5min")
     : formatDateTimeShort(`${start}Z`, "UTC", hour12, locale);
 }
 
@@ -465,7 +459,10 @@ export function formatRelativeHourShort(
 /** The step each period choice charts by. Days for the rest. */
 const PRESET_STEPS: Readonly<Record<number, UsageStep>> = { 1: "hour", 7: "6hours" };
 
-/** The past 24 hours for one day in shorter steps; otherwise whole calendar days through today. */
+/**
+ * Steps of an hour or less look back from now, for which servers accept one day. Longer steps cover
+ * whole calendar days through today.
+ */
 export function makeWindow(
   days: number,
   now = new Date(),
@@ -491,9 +488,9 @@ export function makeWindow(
   }
   const untilDay = formatUsageDay(format, now);
   const stepMinutes = usageStepMinutes(step);
-  if (days === 1 && stepMinutes !== undefined) {
+  if (step === "5min" || step === "hour") {
     const untilTimeMs = Math.floor(now.getTime() / 60_000) * 60_000;
-    const sinceTimeMs = untilTimeMs - 24 * HOUR_MS;
+    const sinceTimeMs = untilTimeMs - days * 24 * HOUR_MS;
     const sinceTime = new Date(sinceTimeMs);
     const untilTime = new Date(untilTimeMs);
     return {
