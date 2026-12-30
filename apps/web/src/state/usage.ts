@@ -114,15 +114,7 @@ export function useUsage(
   selectedEnvironmentIds: ReadonlySet<EnvironmentId> | null = null,
   hiddenProviders: ReadonlySet<UsageProviderKind> = NO_HIDDEN_PROVIDERS,
 ): UsageView {
-  const windowKey = JSON.stringify({
-    sinceDay: input.sinceDay,
-    untilDay: input.untilDay,
-    timeZone: input.timeZone,
-    resolution: input.resolution,
-    step: input.step,
-    sinceTime: input.sinceTime,
-    untilTime: input.untilTime,
-  });
+  const windowKey = JSON.stringify(input);
   const atom = usageByWindowAtom(windowKey);
   const marked = useAtomValue(atom);
   const m = useMessages();

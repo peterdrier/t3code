@@ -201,12 +201,14 @@ function buildChart(
   const columns = buildPeriodColumns(periods, metric);
   // Labels show whole tokens or whole cents, so finer steps would repeat a label.
   const scale = chartScale(columns, loadingProviders, metric === "tokens" ? 1 : 0.01);
-  const stepX = periods.length < 2 ? 0 : VIEW_WIDTH / (periods.length - 1);
+  const stepX = VIEW_WIDTH / Math.max(1, periods.length - 1);
+  // A single period draws as a level line.
+  const drawn = columns.length === 1 ? [...columns, ...columns] : columns;
   const paths = providers.map((provider) => {
     const slot = PROVIDER_ORDER.indexOf(provider);
     const line = curvePath(
       smoothCurve(
-        columns.map((column, periodIndex) => ({
+        drawn.map((column, periodIndex) => ({
           x: periodIndex * stepX,
           y: valueToY(column.bands[slot]?.value ?? 0, scale.max),
         })),

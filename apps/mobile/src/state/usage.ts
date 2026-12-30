@@ -133,27 +133,7 @@ export function useUsage(
   /** Off, it lists the environments without loading their usage. */
   load = true,
 ): UsageView {
-  const windowKey = useMemo(
-    () =>
-      JSON.stringify({
-        sinceDay: input.sinceDay,
-        untilDay: input.untilDay,
-        timeZone: input.timeZone,
-        resolution: input.resolution,
-        step: input.step,
-        sinceTime: input.sinceTime,
-        untilTime: input.untilTime,
-      }),
-    [
-      input.sinceDay,
-      input.untilDay,
-      input.timeZone,
-      input.resolution,
-      input.step,
-      input.sinceTime,
-      input.untilTime,
-    ],
-  );
+  const windowKey = JSON.stringify(input);
   const messages = useMessages();
   // Reads each environment's config, which every provider check rewrites; a retained, hidden
   // Usage tab holds its last value until shown.

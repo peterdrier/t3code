@@ -360,14 +360,10 @@ export function formatHourShort(
   timeZone?: string,
   hour12 = true,
   locale?: string,
-  withMinutes = false,
 ): string {
   const instant = new Date(hourStart);
   if (Number.isNaN(instant.getTime())) return hourStart;
-  const options = {
-    ...(timeZone === undefined ? {} : { timeZone }),
-    ...(withMinutes ? { minute: "2-digit" as const } : {}),
-  };
+  const options = timeZone === undefined ? {} : { timeZone };
   const intlLocale = formatLocale(locale);
   const hourFormat = dateTimeFormatter(intlLocale, {
     ...options,
@@ -386,13 +382,13 @@ export function formatHourShort(
     (offset) => wallHourFormat.format(new Date(instant.getTime() + offset)) === wallHour,
   );
 
-  if (!isRepeatedHour) return formatHour(hourFormat, instant, hour12 || withMinutes);
+  if (!isRepeatedHour) return formatHour(hourFormat, instant, hour12);
   const zonedHourFormat = dateTimeFormatter(intlLocale, {
     ...options,
     ...hourOptions(hour12),
     timeZoneName: "short",
   });
-  return formatHour(zonedHourFormat, instant, hour12 || withMinutes);
+  return formatHour(zonedHourFormat, instant, hour12);
 }
 
 export function formatDateTimeShort(
@@ -421,8 +417,19 @@ export function formatPeriodShort(
   locale?: string,
 ): string {
   if (!start.includes("T")) return formatDayShort(start, locale);
+  if (step === "5min") {
+    // A clock change repeats times, within a day or between two.
+    return dateTimeFormatter(formatLocale(locale), {
+      ...(timeZone === undefined ? {} : { timeZone }),
+      month: "short",
+      day: "numeric",
+      ...hourOptions(hour12),
+      minute: "2-digit",
+      timeZoneName: "short",
+    }).format(new Date(start));
+  }
   return start.endsWith("Z")
-    ? formatHourShort(start, timeZone, hour12, locale, step === "5min")
+    ? formatHourShort(start, timeZone, hour12, locale)
     : formatDateTimeShort(`${start}Z`, "UTC", hour12, locale);
 }
 

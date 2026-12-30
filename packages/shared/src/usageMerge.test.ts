@@ -291,6 +291,7 @@ describe("mergeUsage", () => {
           environment("old", summary(complete, [source])),
           environment("new", {
             ...newer,
+            step: "6hours",
             readAt: "2026-08-08T07:00:00.000Z",
             sources: newer.sources.map((entry) => ({ ...entry, status: "partial" as const })),
           }),
@@ -305,22 +306,31 @@ describe("mergeUsage", () => {
     }
   });
 
-  it("does not add five-minute cells to an older server's hours", () => {
+  it("adds only unseen models from a later five-minute scan of the same day", () => {
     const source = { provider: "claude" as const, hostId: "mac", homePath: "/home/theo/.claude" };
-    const newer = summary([bucket({ hourStart: "2026-08-07T10:12:00.000Z" })], [source]);
-    const merged = mergeUsage(
+    const complete = summary([bucket({ hourStart: "2026-08-07T09:37:00.000Z" })], [source]);
+    const newer = summary(
       [
-        environment("old", summary([bucket({ hourStart: "2026-08-07T09:37:00.000Z" })], [source])),
-        environment("new", {
-          ...newer,
-          step: "5min",
-          readAt: "2026-08-07T12:00:00.000Z",
-          sources: newer.sources.map((entry) => ({ ...entry, status: "partial" as const })),
-        }),
+        bucket({ hourStart: "2026-08-07T09:42:00.000Z" }),
+        bucket({ hourStart: "2026-08-07T11:37:00.000Z", model: "claude-haiku-4-5", records: 1 }),
       ],
-      USAGE_CONTRACT_VERSION,
+      [source],
     );
-    expect(merged.records).toBe(5);
+    for (const older of [complete, { ...complete, step: "5min" as const }]) {
+      const merged = mergeUsage(
+        [
+          environment("old", older),
+          environment("new", {
+            ...newer,
+            step: "5min",
+            readAt: "2026-08-07T12:00:00.000Z",
+            sources: newer.sources.map((entry) => ({ ...entry, status: "partial" as const })),
+          }),
+        ],
+        USAGE_CONTRACT_VERSION,
+      );
+      expect(merged.records).toBe(6);
+    }
   });
 
   it("keeps new cells from a later partial scan without recounting older cells", () => {

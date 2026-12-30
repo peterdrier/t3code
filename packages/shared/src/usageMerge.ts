@@ -213,9 +213,8 @@ function bucketsForSource(summary: UsageSummary, source: UsageSource): readonly 
   );
 }
 
-// Parts of a day belong to its cell: scans can place one message in different parts.
-function bucketKey(bucket: UsageBucket): string {
-  const hourStart = bucket.hourStart?.endsWith("Z") ? bucket.hourStart : null;
+function bucketKey(bucket: UsageBucket, byHour: boolean): string {
+  const hourStart = byHour ? (bucket.hourStart ?? null) : null;
   return JSON.stringify([bucket.day, hourStart, bucket.provider, bucket.model]);
 }
 
@@ -258,6 +257,8 @@ function claimSources(
     }
   }
 
+  // Scans can place one message in different parts of a day, and older servers have no such parts.
+  const byHour = environments.every(({ summary }) => (summary.step ?? "hour") === "hour");
   // Keep cells unique to newer partial scans; aggregates cannot reconcile overlapping records without double-counting.
   for (const environment of ordered) {
     for (const source of environment.summary.sources) {
@@ -269,22 +270,24 @@ function claimSources(
         owner?.source.status !== "ok" ||
         Date.parse(environment.summary.readAt) <= Date.parse(owner.environment.summary.readAt) ||
         JSON.stringify(environment.summary.modelFilter) !==
-          JSON.stringify(owner.environment.summary.modelFilter) ||
-        // Five-minute cells never match the hours of a server without them.
-        (environment.summary.step === "5min") !== (owner.environment.summary.step === "5min")
+          JSON.stringify(owner.environment.summary.modelFilter)
       ) {
         continue;
       }
       let seen = seenBucketKeysByFingerprint.get(key);
       if (seen === undefined) {
-        seen = new Set(bucketsForSource(owner.environment.summary, owner.source).map(bucketKey));
+        seen = new Set(
+          bucketsForSource(owner.environment.summary, owner.source).map((bucket) =>
+            bucketKey(bucket, byHour),
+          ),
+        );
         seenBucketKeysByFingerprint.set(key, seen);
       }
       const supplemental =
         supplementalBucketsByEnvironment.get(environment.environmentId) ?? new Set<UsageBucket>();
       const added = new Set<string>();
       for (const bucket of bucketsForSource(environment.summary, source)) {
-        const cell = bucketKey(bucket);
+        const cell = bucketKey(bucket, byHour);
         if (seen.has(cell)) continue;
         added.add(cell);
         supplemental.add(bucket);

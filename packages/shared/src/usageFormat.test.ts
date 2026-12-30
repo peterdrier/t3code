@@ -100,7 +100,7 @@ describe("hourly usage formatting", () => {
     expect(window.untilTime).toBe("2026-08-11T12:37:00.000Z");
   });
 
-  it("charts any timeframe by any step", () => {
+  it("charts one timeframe by different steps", () => {
     const now = new Date(2026, 7, 11, 12, 37);
     const chart = (days: number, step: UsageStep, used: readonly string[]) => {
       const periods = used.map((start) => {

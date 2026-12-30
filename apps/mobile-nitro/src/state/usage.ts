@@ -157,17 +157,7 @@ export function useUsage(
   enabled = true,
 ): UsageView {
   const active = enabled && input !== null;
-  const windowKey = active
-    ? JSON.stringify({
-        sinceDay: input.sinceDay,
-        untilDay: input.untilDay,
-        timeZone: input.timeZone,
-        resolution: input.resolution,
-        step: input.step,
-        sinceTime: input.sinceTime,
-        untilTime: input.untilTime,
-      })
-    : "";
+  const windowKey = active ? JSON.stringify(input) : "";
   const messages = useMessages();
   const markedEnvironments = useAtomValue(
     active ? usageByWindowAtom(windowKey) : usageEnvironmentsOnlyAtom,
