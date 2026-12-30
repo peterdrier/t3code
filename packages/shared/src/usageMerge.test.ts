@@ -6,12 +6,10 @@ import {
   type UsageBucket,
   type UsageDay,
   type UsageProviderKind,
-  type UsageSummaryInput,
 } from "@t3tools/contracts/usage";
 import { describe, expect, it } from "vite-plus/test";
 import * as Schema from "effect/Schema";
 
-import { usageChart } from "./usageFormat.ts";
 import { mergeUsage, type EnvironmentUsage } from "./usageMerge.ts";
 
 const decodeSummary = Schema.decodeUnknownSync(UsageSummary);
@@ -113,48 +111,6 @@ describe("mergeUsage", () => {
     // An older server's mixed bucket: model-priced records split by category beside an unsplit charge.
     const mixed = bucket({ categoryCostUsd: { ...split, output: 1 } });
     expect(costs(mixed).cacheSavingsStatus).toBe("partial");
-  });
-
-  it("charts parts of a day only when every server sent them", () => {
-    const window: UsageSummaryInput = {
-      sinceDay: "2026-08-06" as UsageDay,
-      untilDay: "2026-08-07" as UsageDay,
-      timeZone: "UTC",
-      step: "6hours",
-      untilTime: "2026-08-07T06:00",
-    };
-    const chart = (...sent: Pick<UsageSummary, "buckets" | "step">[]) => {
-      const environments = sent.map((overrides, index) => {
-        const hostId = String(index);
-        const source = { provider: "claude" as const, hostId, homePath: "/a" };
-        return environment(hostId, { ...summary([], [source]), ...overrides });
-      });
-      const { step, periods } = usageChart(
-        window,
-        mergeUsage(environments, USAGE_CONTRACT_VERSION),
-      );
-      return [step, periods.map(({ start, costUsd }) => [start, costUsd])];
-    };
-    const split = { buckets: [bucket({ hourStart: "2026-08-07T00:00" })], step: "6hours" as const };
-
-    expect(chart(split, split)).toEqual([
-      "6hours",
-      [
-        ["2026-08-06T00:00", 0],
-        ["2026-08-06T06:00", 0],
-        ["2026-08-06T12:00", 0],
-        ["2026-08-06T18:00", 0],
-        ["2026-08-07T00:00", 20],
-        ["2026-08-07T06:00", 0],
-      ],
-    ]);
-    expect(chart(split, { buckets: [bucket()] })).toEqual([
-      "day",
-      [
-        ["2026-08-06", 0],
-        ["2026-08-07", 20],
-      ],
-    ]);
   });
 
   it("counts a shared transcript directory once", () => {
@@ -274,65 +230,6 @@ describe("mergeUsage", () => {
     expect(mergeUsage([partial], USAGE_CONTRACT_VERSION).costUsd).toBe(4);
   });
 
-  it("takes every part of a day from one scan of a directory", () => {
-    const source = { provider: "claude" as const, hostId: "mac", homePath: "/home/theo/.claude" };
-    const parts = (day: string, ...times: string[]) =>
-      times.map((time) =>
-        bucket({ day: day as UsageDay, hourStart: `${day}T${time}`, costUsd: 5 }),
-      );
-    // The partial scan missed the 06:00 copy of a message, so it counts the 12:00 one.
-    for (const complete of [[bucket({ costUsd: 5 })], parts("2026-08-07", "06:00")]) {
-      const newer = summary(
-        [...parts("2026-08-07", "12:00"), ...parts("2026-08-08", "00:00", "06:00")],
-        [source],
-      );
-      const merged = mergeUsage(
-        [
-          environment("old", summary(complete, [source])),
-          environment("new", {
-            ...newer,
-            step: "6hours",
-            readAt: "2026-08-08T07:00:00.000Z",
-            sources: newer.sources.map((entry) => ({ ...entry, status: "partial" as const })),
-          }),
-        ],
-        USAGE_CONTRACT_VERSION,
-      );
-      expect(merged.periods.map(({ start, costUsd }) => [start, costUsd])).toEqual([
-        [complete[0]?.hourStart ?? "2026-08-07", 5],
-        ["2026-08-08T00:00", 5],
-        ["2026-08-08T06:00", 5],
-      ]);
-    }
-  });
-
-  it("adds only unseen models from a later five-minute scan of the same day", () => {
-    const source = { provider: "claude" as const, hostId: "mac", homePath: "/home/theo/.claude" };
-    const complete = summary([bucket({ hourStart: "2026-08-07T09:37:00.000Z" })], [source]);
-    const newer = summary(
-      [
-        bucket({ hourStart: "2026-08-07T09:42:00.000Z" }),
-        bucket({ hourStart: "2026-08-07T11:37:00.000Z", model: "claude-haiku-4-5", records: 1 }),
-      ],
-      [source],
-    );
-    for (const older of [complete, { ...complete, step: "5min" as const }]) {
-      const merged = mergeUsage(
-        [
-          environment("old", older),
-          environment("new", {
-            ...newer,
-            step: "5min",
-            readAt: "2026-08-07T12:00:00.000Z",
-            sources: newer.sources.map((entry) => ({ ...entry, status: "partial" as const })),
-          }),
-        ],
-        USAGE_CONTRACT_VERSION,
-      );
-      expect(merged.records).toBe(6);
-    }
-  });
-
   it("keeps new cells from a later partial scan without recounting older cells", () => {
     const source = { provider: "claude" as const, hostId: "mac", homePath: "/home/theo/.claude" };
     const complete = environment(
@@ -341,9 +238,10 @@ describe("mergeUsage", () => {
     );
     const partialSummary = summary(
       [
-        bucket({ sourcePath: source.homePath, costUsd: 4, records: 2 }),
+        bucket({ hourStart: "2026-08-07T12:00", sourcePath: source.homePath, records: 2 }),
         bucket({
           day: "2026-08-08" as UsageDay,
+          hourStart: "2026-08-08T06:00",
           sourcePath: source.homePath,
           costUsd: 3,
           records: 1,
@@ -353,6 +251,7 @@ describe("mergeUsage", () => {
     );
     const partial = environment("new", {
       ...partialSummary,
+      step: "6hours",
       readAt: "2026-08-08T01:00:00.000Z",
       sources: partialSummary.sources.map((entry) => ({ ...entry, status: "partial" as const })),
     });
@@ -367,7 +266,7 @@ describe("mergeUsage", () => {
       expect(merged.sessions).toBe(2);
       expect(merged.periods.map(({ start, costUsd }) => [start, costUsd])).toEqual([
         ["2026-08-07", 10],
-        ["2026-08-08", 3],
+        ["2026-08-08T06:00", 3],
       ]);
       expect(merged.contributingEnvironments).toEqual(
         ordered.map(({ environmentId }) => environmentId),

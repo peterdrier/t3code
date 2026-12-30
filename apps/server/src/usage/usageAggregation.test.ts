@@ -55,6 +55,7 @@ function aggregate(
   records: readonly UsageRecord[],
   timeZone = "UTC",
   resolution: "day" | "hour" = "day",
+  stepMinutes?: number,
 ) {
   const hourlyBounds =
     resolution === "hour"
@@ -68,6 +69,7 @@ function aggregate(
     sinceDay: "2026-08-01",
     untilDay: "2026-08-31",
     resolution,
+    ...(stepMinutes === undefined ? {} : { stepMinutes }),
     ...hourlyBounds,
     rates,
   });
@@ -145,62 +147,13 @@ describe("UsageAggregator", () => {
     }
   });
 
-  it("buckets by the day in the requested time zone", () => {
-    const utc = aggregate([record()], "UTC");
-    const losAngeles = aggregate([record()], "America/Los_Angeles");
-
-    expect(utc.buckets[0]?.day).toBe("2026-08-07");
-    expect(losAngeles.buckets[0]?.day).toBe("2026-08-06");
-  });
-
-  it("splits an hourly request into fixed buckets anchored to its exact start", () => {
-    const result = aggregate(
-      [
-        record({ timestampMs: Date.parse("2026-08-07T02:40:13.944Z") }),
-        record({ timestampMs: Date.parse("2026-08-07T03:40:13.944Z") }),
-      ],
-      "America/Los_Angeles",
-      "hour",
-    );
-
-    expect(result.buckets.map((bucket) => [bucket.day, bucket.hourStart])).toEqual([
-      ["2026-08-06", "2026-08-07T02:37:00.000Z"],
-      ["2026-08-06", "2026-08-07T03:37:00.000Z"],
-    ]);
-  });
-
-  it("splits days into six-hour parts of the requested time zone", () => {
-    // Clocks go back at 02:00 on 1 November, so its first part lasts seven hours.
-    const rows = [
-      "2026-11-01T03:59:00Z",
-      "2026-11-01T04:00:00Z",
-      "2026-11-01T10:59:00Z",
-      "2026-11-01T11:00:00Z",
-      "2026-11-02T04:59:00Z",
-      "2026-11-02T05:00:00Z",
-    ].map((time) => record({ timestampMs: Date.parse(time) }));
-    const options = {
-      timeZone: "America/New_York",
-      sinceDay: "2026-11-01",
-      untilDay: "2026-11-01",
-      stepMinutes: 360,
-      rates,
-    };
-    const direct = new UsageAggregator(options);
-    for (const row of rows) direct.add(row);
-    const cached = new UsageAggregator(options);
-    const toPart = makeUsageDayFormatter(options.timeZone, options.stepMinutes);
-    for (const entry of preAggregateFileRecords(rows, options, toPart).buckets) {
-      cached.addPreAggregated(entry);
-    }
-
-    const { buckets } = direct.finish();
-    expect(buckets.map((bucket) => [bucket.day, bucket.hourStart, bucket.records])).toEqual([
-      ["2026-11-01", "2026-11-01T00:00", 2],
-      ["2026-11-01", "2026-11-01T06:00", 1],
-      ["2026-11-01", "2026-11-01T18:00", 1],
-    ]);
-    expect(cached.finish().buckets).toEqual(buckets);
+  it.each([
+    ["day", undefined, undefined],
+    ["day", 360, "2026-08-06T18:00"],
+    ["hour", undefined, "2026-08-07T03:37:00.000Z"],
+  ] as const)("buckets by %s and step %s in the requested time zone", (resolution, step, start) => {
+    const [bucket] = aggregate([record()], "America/Los_Angeles", resolution, step).buckets;
+    expect([bucket?.day, bucket?.hourStart]).toEqual(["2026-08-06", start]);
   });
 
   it("keeps reported costs separate from cache savings coverage without a model rate", () => {

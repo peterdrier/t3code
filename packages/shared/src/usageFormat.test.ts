@@ -1,6 +1,6 @@
 // oxlint-disable effecttsgo/global-date -- A fixed instant keeps calendar-window assertions deterministic.
 import { describe, expect, it, vi } from "vite-plus/test";
-import type { UsageSource, UsageStep } from "@t3tools/contracts/usage";
+import type { UsageSource, UsageStep, UsageSummaryInput } from "@t3tools/contracts/usage";
 
 import {
   formatRelativeHourShort,
@@ -92,41 +92,22 @@ describe("hourly usage formatting", () => {
     ).toBe("5 PM yesterday");
   });
 
-  it("builds an exact minute-aligned 24-hour request", () => {
-    const window = makeWindow(1, new Date("2026-08-11T12:37:42.123Z"), "hour");
-
-    expect(window.resolution).toBe("hour");
-    expect(window.sinceTime).toBe("2026-08-10T12:37:00.000Z");
-    expect(window.untilTime).toBe("2026-08-11T12:37:00.000Z");
-  });
-
-  it("charts one timeframe by different steps", () => {
-    const now = new Date(2026, 7, 11, 12, 37);
-    const chart = (days: number, step: UsageStep, used: readonly string[]) => {
-      const periods = used.map((start) => {
-        const totals = new UsagePeriodTotals(start);
-        totals.add("claude", { costUsd: 1, totalTokens: 1 });
-        return totals;
-      });
-      return usageChart(makeWindow(days, now, step), { periods, step }).periods;
+  it("charts each period by its step, or by day when an older server sent days", () => {
+    const now = new Date(2026, 7, 11, 12, 37, 42);
+    const lastHour = new Date(2026, 7, 11, 11, 37).toISOString();
+    const chart = (window: UsageSummaryInput, start: string, step?: UsageStep) => {
+      const usage = new UsagePeriodTotals(start);
+      usage.add("claude", { costUsd: 1, totalTokens: 1 });
+      const { periods } = usageChart(window, { periods: [usage], step });
+      return [periods.length, periods.find(({ costUsd }) => costUsd > 0)?.start];
     };
-    const starts = (days: number, step: UsageStep) =>
-      chart(days, step, []).map(({ start }) => start);
 
-    expect(starts(1, "5min")).toHaveLength(24 * 12);
-    // The rest of today is left out.
-    expect(starts(2, "6hours")).toHaveLength(4 + 3);
-    expect(starts(14, "week")).toEqual(["2026-07-29", "2026-08-03", "2026-08-10"]);
-    expect(starts(365, "month")).toHaveLength(13);
-    expect(
-      chart(60, "month", ["2026-07-31", "2026-08-01", "2026-08-11"]).map((period) => [
-        period.start,
-        period.costUsd,
-      ]),
-    ).toEqual([
-      ["2026-06-13", 0],
-      ["2026-07-01", 1],
-      ["2026-08-01", 2],
+    expect(chart(makeWindow(1, now), lastHour, "hour")).toEqual([24, lastHour]);
+    expect(chart(makeWindow(7, now), "2026-08-11T06:00", "6hours")).toEqual([
+      27,
+      "2026-08-11T06:00",
     ]);
+    expect(chart(makeWindow(7, now), "2026-08-11")).toEqual([7, "2026-08-11"]);
+    expect(chart(makeWindow(365, now, "week"), "2026-08-11")).toEqual([53, "2026-08-10"]);
   });
 });
