@@ -113,6 +113,28 @@ describe("mergeUsage", () => {
     expect(costs(mixed).cacheSavingsStatus).toBe("partial");
   });
 
+  it("offers parts of a day only when every server sent them", () => {
+    const part = bucket({ hourStart: "2026-08-07T06:00" });
+    const merge = (...buckets: UsageBucket[]) =>
+      mergeUsage(
+        buckets.map((b, index) => {
+          const hostId = String(index);
+          return environment(
+            hostId,
+            summary([b], [{ provider: "claude", hostId, homePath: "/a" }]),
+          );
+        }),
+        USAGE_CONTRACT_VERSION,
+      );
+
+    expect(merge(part, part).hourly).toMatchObject([
+      { hourStart: "2026-08-07T06:00", costUsd: 20 },
+    ]);
+    const mixed = merge(part, bucket());
+    expect(mixed.hourly).toEqual([]);
+    expect(mixed.daily).toMatchObject([{ day: "2026-08-07", costUsd: 20 }]);
+  });
+
   it("counts a shared transcript directory once", () => {
     const shared = { provider: "claude" as const, hostId: "mac", homePath: "/home/theo/.claude" };
     const merged = mergeUsage(

@@ -1234,7 +1234,7 @@ export const make = Effect.gen(function* () {
       input.timeZone,
       input.sinceDay,
       input.untilDay,
-      input.resolution ?? "day",
+      bucketing(input),
       input.modelFilter ?? null,
       persistedSummarySettings(settings),
     ]);
@@ -1908,7 +1908,7 @@ export const make = Effect.gen(function* () {
       input.timeZone,
       input.sinceDay,
       input.untilDay,
-      input.resolution ?? "day",
+      bucketing(input),
       input.sinceTime ?? null,
       input.untilTime ?? null,
       input.modelFilter ?? null,
@@ -2115,6 +2115,7 @@ export const make = Effect.gen(function* () {
     const modelAliases = resolveModelAliases(settings.usageModelAliases);
     const sources: UsageSource[] = [];
     const isDaily = input.resolution !== "hour";
+    const splitDays = bucketing(input) === "splitDay";
 
     // Deleted transcripts' saved usage still aggregates and deduplicates normally.
     const retainedSinceMs = Math.max(windowStartMs, retentionCutoffMs);
@@ -2296,6 +2297,7 @@ export const make = Effect.gen(function* () {
       sinceDay: input.sinceDay,
       untilDay: input.untilDay,
       resolution: input.resolution ?? "day",
+      splitDays,
       ...hourlyWindow,
       rates: scanRates,
       priceOverrides,
@@ -2403,9 +2405,12 @@ export const make = Effect.gen(function* () {
           settings.usagePriceOverrides,
           settings.usageModelAliases,
           input.modelFilter ?? null,
+          splitDays,
         ])
       : "";
-    const rollupDayFormatter = isDaily ? makeUsageDayFormatter(input.timeZone) : undefined;
+    const rollupDayFormatter = isDaily
+      ? makeUsageDayFormatter(input.timeZone, splitDays)
+      : undefined;
     let rollupsBuilt = 0;
     const getOrBuildRollup = (entry: CachedFile): PreAggregatedFileRollup => {
       let byContext = fileRollupCache.get(entry);
@@ -2482,7 +2487,9 @@ export const make = Effect.gen(function* () {
               : file.malformedRecords.filter(inWindow).length;
           const hasRelevant =
             getFileMeta(cached).hasDedupeKey ||
-            rollup.rawDays.some((day) => day >= input.sinceDay && day <= input.untilDay);
+            rollup.rawDays.some(
+              (day) => day.slice(0, 10) >= input.sinceDay && day.slice(0, 10) <= input.untilDay,
+            );
           if (!hasRelevant && malformedInWindow === 0) continue;
           malformedRecords += malformedInWindow;
           if (!hasRelevant) {
@@ -2706,7 +2713,7 @@ export const make = Effect.gen(function* () {
       input.timeZone,
       input.sinceDay,
       input.untilDay,
-      input.resolution ?? "day",
+      bucketing(input),
       input.sinceTime ?? null,
       input.untilTime ?? null,
       settings,
@@ -2760,6 +2767,11 @@ export const make = Effect.gen(function* () {
 
   return { readSummary, refreshRates, readRates, awaitPersisted } as const;
 });
+
+function bucketing(input: UsageSummaryInput) {
+  if (input.resolution === "hour") return "hour";
+  return input.splitDays === true ? "splitDay" : "day";
+}
 
 const encodeRevisionPayload = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
 

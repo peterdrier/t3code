@@ -836,9 +836,13 @@ function UsageOverview({
               ? metric === "tokens"
                 ? gt`Hourly processed tokens`
                 : gt`Hourly cost`
-              : metric === "tokens"
-                ? gt`Daily processed tokens`
-                : gt`Daily cost`}
+              : merged.hourly.length > 0
+                ? metric === "tokens"
+                  ? gt`Processed tokens`
+                  : gt`Cost`
+                : metric === "tokens"
+                  ? gt`Daily processed tokens`
+                  : gt`Daily cost`}
           </h2>
           <UsageProviderChart
             providers={activeProviders}

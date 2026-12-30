@@ -21,6 +21,7 @@ import {
 } from "@t3tools/shared/usageMerge";
 import {
   enumerateDays,
+  enumerateDayParts,
   enumerateHourStarts,
   formatCount,
   formatPercent,
@@ -200,18 +201,23 @@ function UsageScreen(props: {
   );
 
   const days = enumerateDays(window.sinceDay, window.untilDay);
+  const dayParts = enumerateDayParts(days, merged.hourly.at(-1)?.hourStart);
+  const splitDays = !isPast24Hours && dayParts.length > 0;
   const chartDays =
     isPast24Hours && window.sinceTime !== undefined && window.untilTime !== undefined
       ? enumerateHourStarts(window.sinceTime, window.untilTime)
-      : days;
-  const chartTotals: readonly DailyTotals[] = isPast24Hours
-    ? merged.hourly.map((hour) => ({
-        day: hour.hourStart,
-        costUsd: hour.costUsd,
-        totalTokens: hour.totalTokens,
-        byProvider: hour.byProvider,
-      }))
-    : merged.daily;
+      : splitDays
+        ? dayParts
+        : days;
+  const chartTotals: readonly DailyTotals[] =
+    isPast24Hours || splitDays
+      ? merged.hourly.map((hour) => ({
+          day: hour.hourStart,
+          costUsd: hour.costUsd,
+          totalTokens: hour.totalTokens,
+          byProvider: hour.byProvider,
+        }))
+      : merged.daily;
 
   const [refreshingUsage, setRefreshingUsage] = useState(false);
   const refreshingRef = useRef(false);
@@ -470,9 +476,13 @@ function UsageScreen(props: {
                                     ? metric === "cost"
                                       ? gt`Hourly cost`
                                       : gt`Hourly processed tokens`
-                                    : metric === "cost"
-                                      ? gt`Daily cost`
-                                      : gt`Daily processed tokens`
+                                    : splitDays
+                                      ? metric === "cost"
+                                        ? gt({ context: "section heading" })`Cost`
+                                        : gt`Processed tokens`
+                                      : metric === "cost"
+                                        ? gt`Daily cost`
+                                        : gt`Daily processed tokens`
                                 }
                               />
                             </View>

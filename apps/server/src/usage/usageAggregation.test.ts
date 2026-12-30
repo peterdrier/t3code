@@ -169,6 +169,40 @@ describe("UsageAggregator", () => {
     ]);
   });
 
+  it("splits days into six-hour parts of the requested time zone", () => {
+    // Clocks go back at 02:00 on 1 November, so its first part lasts seven hours.
+    const rows = [
+      "2026-11-01T03:59:00Z",
+      "2026-11-01T04:00:00Z",
+      "2026-11-01T10:59:00Z",
+      "2026-11-01T11:00:00Z",
+      "2026-11-02T04:59:00Z",
+      "2026-11-02T05:00:00Z",
+    ].map((time) => record({ timestampMs: Date.parse(time) }));
+    const options = {
+      timeZone: "America/New_York",
+      sinceDay: "2026-11-01",
+      untilDay: "2026-11-01",
+      splitDays: true,
+      rates,
+    };
+    const direct = new UsageAggregator(options);
+    for (const row of rows) direct.add(row);
+    const cached = new UsageAggregator(options);
+    const toPart = makeUsageDayFormatter(options.timeZone, true);
+    for (const entry of preAggregateFileRecords(rows, options, toPart).buckets) {
+      cached.addPreAggregated(entry);
+    }
+
+    const { buckets } = direct.finish();
+    expect(buckets.map((bucket) => [bucket.day, bucket.hourStart, bucket.records])).toEqual([
+      ["2026-11-01", "2026-11-01T00:00", 2],
+      ["2026-11-01", "2026-11-01T06:00", 1],
+      ["2026-11-01", "2026-11-01T18:00", 1],
+    ]);
+    expect(cached.finish().buckets).toEqual(buckets);
+  });
+
   it("keeps reported costs separate from cache savings coverage without a model rate", () => {
     const result = aggregate([record({ model: "kimi-k3" })]);
 

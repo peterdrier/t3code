@@ -142,6 +142,7 @@ export interface MergedUsage {
   readonly providers: readonly ProviderTotals[];
   readonly models: readonly ModelTotals[];
   readonly daily: readonly DailyTotals[];
+  /** Empty when any bucket covers a whole day, as an older server's do. */
   readonly hourly: readonly HourlyTotals[];
   readonly costQuality: CostQuality;
   readonly categoryCost: CategoryCost;
@@ -531,6 +532,7 @@ export function mergeUsage(
       byProvider: Map<UsageProviderKind, { costUsd: number; totalTokens: number }>;
     }
   >();
+  let hasWholeDays = false;
   const contributingEnvironments: EnvironmentId[] = [];
 
   for (const environment of current) {
@@ -637,7 +639,9 @@ export function mergeUsage(
       day.byProvider.set(bucket.provider, dayProvider);
       dailyAccumulator.set(bucket.day, day);
 
-      if (bucket.hourStart !== undefined) {
+      if (bucket.hourStart === undefined) {
+        hasWholeDays = true;
+      } else {
         const hour = hourlyAccumulator.get(bucket.hourStart) ?? {
           day: bucket.day,
           hourStart: bucket.hourStart,
@@ -697,9 +701,9 @@ export function mergeUsage(
     }))
     .sort((a, b) => a.day.localeCompare(b.day));
 
-  const hourly: HourlyTotals[] = [...hourlyAccumulator.values()].sort((a, b) =>
-    a.hourStart.localeCompare(b.hourStart),
-  );
+  const hourly: HourlyTotals[] = hasWholeDays
+    ? []
+    : [...hourlyAccumulator.values()].sort((a, b) => a.hourStart.localeCompare(b.hourStart));
 
   return {
     costUsd,

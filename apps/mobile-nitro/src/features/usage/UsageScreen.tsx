@@ -6,9 +6,10 @@ import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { UsageProviderKind } from "@t3tools/contracts/usage";
 import {
   enumerateDays,
+  enumerateDayParts,
   enumerateHourStarts,
   formatCount,
-  formatDayShort,
+  formatDayPartShort,
   formatHourShort,
   formatPercent,
   formatTokens,
@@ -199,20 +200,24 @@ export function UsageScreen() {
     });
   };
 
+  const days = window === null ? [] : enumerateDays(window.sinceDay, window.untilDay);
+  const dayParts = enumerateDayParts(days, merged.hourly.at(-1)?.hourStart);
+  const splitDays = !isPast24Hours && dayParts.length > 0;
   const chartDays =
-    window === null
-      ? []
-      : isPast24Hours && window.sinceTime !== undefined && window.untilTime !== undefined
-        ? enumerateHourStarts(window.sinceTime, window.untilTime)
-        : enumerateDays(window.sinceDay, window.untilDay);
-  const chartTotals: readonly DailyTotals[] = isPast24Hours
-    ? merged.hourly.map((hour) => ({
-        day: hour.hourStart,
-        costUsd: hour.costUsd,
-        totalTokens: hour.totalTokens,
-        byProvider: hour.byProvider,
-      }))
-    : merged.daily;
+    isPast24Hours && window?.sinceTime !== undefined && window.untilTime !== undefined
+      ? enumerateHourStarts(window.sinceTime, window.untilTime)
+      : splitDays
+        ? dayParts
+        : days;
+  const chartTotals: readonly DailyTotals[] =
+    isPast24Hours || splitDays
+      ? merged.hourly.map((hour) => ({
+          day: hour.hourStart,
+          costUsd: hour.costUsd,
+          totalTokens: hour.totalTokens,
+          byProvider: hour.byProvider,
+        }))
+      : merged.daily;
 
   const showEnvironmentFilter = environments.length > 1 || selectedEnvironmentIds !== null;
   const selectEnvironment = (id: EnvironmentId | null) =>
@@ -624,7 +629,7 @@ function ChartCard(props: {
   const axisLabel = (index: number, day: string) =>
     props.isPast24Hours
       ? formatHourShort(props.days[index] ?? "", props.timeZone)
-      : formatDayShort(day, locale);
+      : formatDayPartShort(day, true, locale);
 
   const chartDays = buildChartDays(props.days, props.daily, props.metric);
   const scrubbed =

@@ -5,6 +5,8 @@ import { useLayoutEffect, useRef, useState } from "react";
 
 import type { DailyTotals, HourlyTotals } from "@t3tools/shared/usageMerge";
 import {
+  enumerateDayParts,
+  formatDayPartShort,
   formatDayShort,
   formatHourShort,
   formatTokens,
@@ -433,8 +435,11 @@ export function UsageProviderChart({
   const gt = useGT();
   const locale = useLocale();
   const m = useMessages();
-  const periods = resolution === "hour" ? hours : days;
-  const totals: readonly (DailyTotals | HourlyTotals)[] = resolution === "hour" ? hourly : daily;
+  const dayParts = resolution === "day" ? enumerateDayParts(days, hourly.at(-1)?.hourStart) : [];
+  const splitDays = dayParts.length > 0;
+  const periods = resolution === "hour" ? hours : splitDays ? dayParts : days;
+  const totals: readonly (DailyTotals | HourlyTotals)[] =
+    resolution === "hour" || splitDays ? hourly : daily;
   const byPeriod = new Map(
     totals.map((entry) => ["hourStart" in entry ? entry.hourStart : entry.day, entry]),
   );
@@ -454,11 +459,13 @@ export function UsageProviderChart({
   const formatPeriod = (period: string) =>
     resolution === "hour"
       ? formatHourShort(period, timeZone, hour12, locale)
-      : formatDayShort(period, locale);
+      : formatDayShort(period.slice(0, 10), locale);
   const formatTooltipPeriod = (period: string) =>
     resolution === "hour" && referenceTime !== undefined
       ? formatRelativeHourShort(period, referenceTime, timeZone, hour12, m, locale)
-      : formatPeriod(period);
+      : splitDays
+        ? formatDayPartShort(period, hour12, locale)
+        : formatPeriod(period);
 
   return (
     <div className="flex flex-col gap-1">
@@ -552,9 +559,13 @@ export function UsageProviderChart({
               ? metric === "tokens"
                 ? gt`Hourly processed tokens by provider`
                 : gt`Hourly cost by provider`
-              : metric === "tokens"
-                ? gt`Daily processed tokens by provider`
-                : gt`Daily cost by provider`}
+              : splitDays
+                ? metric === "tokens"
+                  ? gt`Processed tokens`
+                  : gt`Cost`
+                : metric === "tokens"
+                  ? gt`Daily processed tokens by provider`
+                  : gt`Daily cost by provider`}
           </caption>
           <thead>
             <tr>

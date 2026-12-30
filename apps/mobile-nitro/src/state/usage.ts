@@ -163,6 +163,7 @@ export function useUsage(
         untilDay: input.untilDay,
         timeZone: input.timeZone,
         resolution: input.resolution,
+        splitDays: input.splitDays,
         sinceTime: input.sinceTime,
         untilTime: input.untilTime,
       })

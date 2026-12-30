@@ -208,6 +208,21 @@ export function enumerateDays(sinceDay: string, untilDay: string): readonly stri
   return days;
 }
 
+/**
+ * The six-hour parts of `days`, matching `splitDays` buckets, through today's `latest` one with
+ * usage so the rest of today does not chart as zero. Empty when servers sent whole days.
+ */
+export function enumerateDayParts(
+  days: readonly string[],
+  latest: string | undefined,
+): readonly string[] {
+  if (latest === undefined) return [];
+  const today = `${days.at(-1)}T00:00`;
+  return days
+    .flatMap((day) => ["00", "06", "12", "18"].map((hour) => `${day}T${hour}:00`))
+    .filter((part) => part <= today || part <= latest);
+}
+
 const HOUR_MS = 60 * 60 * 1000;
 
 const dateTimeFormatters = new Map<string, Intl.DateTimeFormat>();
@@ -318,6 +333,13 @@ export function formatDateTimeShort(
   return formatHour(dateHourFormat, date, hour12);
 }
 
+/** Names a day, or the start of a six-hour part of one. */
+export function formatDayPartShort(period: string, hour12 = true, locale?: string): string {
+  return period.includes("T")
+    ? formatDateTimeShort(`${period}Z`, "UTC", hour12, locale)
+    : formatDayShort(period, locale);
+}
+
 export function formatRelativeHourShort(
   hourStart: string,
   relativeTo: string,
@@ -396,5 +418,7 @@ export function makeWindow(
     untilDay: UsageDay.make(untilDay),
     timeZone,
     resolution,
+    // Seven daily points are too few to show when the work happened.
+    ...(days === 7 ? { splitDays: true } : {}),
   };
 }

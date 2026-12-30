@@ -59,6 +59,7 @@ export type UsageCategoryCost = typeof UsageCategoryCost.Type;
 
 export const UsageBucket = Schema.Struct({
   day: UsageDay,
+  /** An instant for `hour` resolution; local time without an offset for `splitDays`. */
   hourStart: Schema.optional(TrimmedNonEmptyString),
   provider: UsageProviderKind,
   model: TrimmedNonEmptyString,
@@ -150,6 +151,8 @@ export const UsageSummaryInput = Schema.Struct({
   /** IANA bucketing zone; offsets fail across DST boundaries. */
   timeZone: TrimmedNonEmptyString,
   resolution: Schema.optional(UsageResolution),
+  /** Splits days into six-hour buckets. Older servers ignore this and answer in whole days. */
+  splitDays: Schema.optional(Schema.Boolean),
   sinceTime: Schema.optional(TrimmedNonEmptyString),
   untilTime: Schema.optional(TrimmedNonEmptyString),
   awaitRefresh: Schema.optional(Schema.Boolean),
