@@ -1,12 +1,17 @@
 // oxlint-disable effecttsgo/global-date -- Usage windows are calendar days in the viewer's zone, derived from wall-clock "now" via Intl.
 import {
   UsageDay,
-  type UsageResolution,
   type UsageSource,
+  type UsageStep,
   type UsageSummaryInput,
 } from "@t3tools/contracts/usage";
 
-import { sourceIdentity } from "./usageMerge.ts";
+import {
+  sourceIdentity,
+  UsagePeriodTotals,
+  type MergedUsage,
+  type UsagePeriod,
+} from "./usageMerge.ts";
 
 let currencyFormatter: Intl.NumberFormat | undefined;
 let integerFormatter: Intl.NumberFormat | undefined;
@@ -208,23 +213,6 @@ export function enumerateDays(sinceDay: string, untilDay: string): readonly stri
   return days;
 }
 
-/**
- * The six-hour parts of `days`, matching `splitDays` buckets, through the `current` one so the rest
- * of today does not chart as zero. Empty without a part with usage, as when servers send whole days.
- */
-export function enumerateDayParts(
-  days: readonly string[],
-  latestWithUsage: string | undefined,
-  current = "",
-): readonly string[] {
-  if (latestWithUsage === undefined) return [];
-  // Usage can be newer than the window of a page left open.
-  const latest = latestWithUsage > current ? latestWithUsage : current;
-  return days
-    .flatMap((day) => ["00", "06", "12", "18"].map((hour) => `${day}T${hour}:00`))
-    .filter((part) => part <= latest);
-}
-
 const HOUR_MS = 60 * 60 * 1000;
 
 const dateTimeFormatters = new Map<string, Intl.DateTimeFormat>();
@@ -253,33 +241,91 @@ export function formatUsageDay(formatter: Intl.DateTimeFormat, at: Date | number
   return `${year}-${month}-${day}`;
 }
 
-/** The start of the six-hour part `at` falls in, named as in `splitDays` buckets. */
-export function usageDayPart(at: number, timeZone: string): string {
+const STEP_MINUTES: Partial<Record<UsageStep, number>> = { hour: 60, "6hours": 6 * 60 };
+
+/** The length of a step shorter than a day, which servers bucket by; undefined for the others. */
+export function usageStepMinutes(step: UsageStep | undefined): number | undefined {
+  return step === undefined ? undefined : STEP_MINUTES[step];
+}
+
+const localPeriod = (day: string, minute: number) =>
+  `${day}T${String(Math.floor(minute / 60)).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}`;
+
+/** Where the step holding `at` starts, in local time: steps count from each midnight. */
+export function usagePeriodAt(at: number, timeZone: string, stepMinutes: number): string {
   const format = dateTimeFormatter("en-CA", {
     timeZone,
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
     hour: "2-digit",
+    minute: "2-digit",
     hourCycle: "h23",
   });
   const parts = Object.fromEntries(
     format.formatToParts(at).map(({ type, value }) => [type, value]),
   );
-  const hour = Number(parts.hour);
-  return `${parts.year}-${parts.month}-${parts.day}T${String(hour - (hour % 6)).padStart(2, "0")}:00`;
+  const minute = Number(parts.hour) * 60 + Number(parts.minute);
+  return localPeriod(`${parts.year}-${parts.month}-${parts.day}`, minute - (minute % stepMinutes));
 }
 
-export function enumerateHourStarts(sinceTime: string, untilTime: string): readonly string[] {
-  const starts: string[] = [];
-  const start = Date.parse(sinceTime);
-  const end = Date.parse(untilTime);
-  if (Number.isNaN(start) || Number.isNaN(end) || end <= start) return starts;
-
-  for (let cursor = start; cursor < end; cursor += HOUR_MS) {
-    starts.push(new Date(cursor).toISOString());
+/** Every step of `window` in order, named as its buckets are. */
+function enumeratePeriods(window: UsageSummaryInput, step: UsageStep): readonly string[] {
+  const stepMinutes = usageStepMinutes(step);
+  if (window.resolution === "hour") {
+    const start = Date.parse(window.sinceTime ?? "");
+    const length = Date.parse(window.untilTime ?? "") - start;
+    const stepMs = (stepMinutes ?? 60) * 60_000;
+    return Array.from({ length: Math.max(0, Math.ceil(length / stepMs)) || 0 }, (_, index) =>
+      new Date(start + index * stepMs).toISOString(),
+    );
   }
-  return starts;
+  const days = enumerateDays(window.sinceDay, window.untilDay);
+  if (stepMinutes === undefined) return days;
+  return days.flatMap((day) =>
+    Array.from({ length: (24 * 60) / stepMinutes }, (_, index) =>
+      localPeriod(day, index * stepMinutes),
+    ),
+  );
+}
+
+function fillPeriods(
+  window: UsageSummaryInput,
+  step: UsageStep,
+  usage: readonly UsagePeriod[],
+): readonly UsagePeriod[] {
+  // The rest of today would chart as zero. Usage can be newer than the window of a page left open.
+  const { untilTime = "" } = window;
+  const lastUsage = usage.at(-1)?.start ?? "";
+  const latest = lastUsage > untilTime ? lastUsage : untilTime;
+  const periods = enumeratePeriods(window, step)
+    .filter((start) => untilTime === "" || start <= latest)
+    .map((start) => new UsagePeriodTotals(start));
+  for (const { start, byProvider } of usage) {
+    const period = periods.findLast((candidate) => candidate.start <= start);
+    for (const [provider, totals] of byProvider) period?.add(provider, totals);
+  }
+  return periods;
+}
+
+/** What a view of `window` shows: usage per step for the chart, and per hour or day for lists. */
+export function usageChart(
+  window: UsageSummaryInput,
+  merged: Pick<MergedUsage, "periods" | "step">,
+) {
+  const base = window.resolution === "hour" ? "hour" : "day";
+  const wanted = window.step ?? base;
+  // An older server's whole hours and days would all land on the first step they cover.
+  const step =
+    usageStepMinutes(wanted) !== undefined && merged.periods.length > 0 && merged.step !== wanted
+      ? base
+      : wanted;
+  const periods = fillPeriods(window, step, merged.periods);
+  return {
+    step,
+    periods,
+    rows: step === base ? periods : fillPeriods(window, base, merged.periods),
+  };
 }
 
 function hourOptions(hour12: boolean): Intl.DateTimeFormatOptions {
@@ -352,11 +398,17 @@ export function formatDateTimeShort(
   return formatHour(dateHourFormat, date, hour12);
 }
 
-/** Names a day, or the start of a six-hour part of one. */
-export function formatDayPartShort(period: string, hour12 = true, locale?: string): string {
-  return period.includes("T")
-    ? formatDateTimeShort(`${period}Z`, "UTC", hour12, locale)
-    : formatDayShort(period, locale);
+/** Names a period of a `usageChart`. */
+export function formatPeriodShort(
+  start: string,
+  timeZone?: string,
+  hour12 = true,
+  locale?: string,
+): string {
+  if (!start.includes("T")) return formatDayShort(start, locale);
+  return start.endsWith("Z")
+    ? formatHourShort(start, timeZone, hour12, locale)
+    : formatDateTimeShort(`${start}Z`, "UTC", hour12, locale);
 }
 
 export function formatRelativeHourShort(
@@ -389,10 +441,14 @@ export function formatRelativeHourShort(
   return formatDateTimeShort(hourStart, timeZone, hour12, locale);
 }
 
+/** The step each period choice charts by. Days for the rest. */
+const PRESET_STEPS: Readonly<Record<number, UsageStep>> = { 1: "hour", 7: "6hours" };
+
+/** The past 24 hours for one day, and whole calendar days through today for more. */
 export function makeWindow(
   days: number,
   now = new Date(),
-  resolution: UsageResolution = "day",
+  step: UsageStep = PRESET_STEPS[days] ?? "day",
 ): UsageSummaryInput {
   let timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
   let format: Intl.DateTimeFormat;
@@ -413,7 +469,7 @@ export function makeWindow(
     });
   }
   const untilDay = formatUsageDay(format, now);
-  if (resolution === "hour") {
+  if (days === 1) {
     const untilTimeMs = Math.floor(now.getTime() / 60_000) * 60_000;
     const sinceTimeMs = untilTimeMs - 24 * HOUR_MS;
     const sinceTime = new Date(sinceTimeMs);
@@ -422,7 +478,8 @@ export function makeWindow(
       sinceDay: UsageDay.make(formatUsageDay(format, sinceTime)),
       untilDay: UsageDay.make(formatUsageDay(format, untilTime)),
       timeZone,
-      resolution,
+      resolution: "hour",
+      step,
       sinceTime: sinceTime.toISOString(),
       untilTime: untilTime.toISOString(),
     };
@@ -432,12 +489,15 @@ export function makeWindow(
     .split("-")
     .map((part) => Number.parseInt(part, 10));
   const start = new Date(Date.UTC(year, month - 1, dayOfMonth - (days - 1)));
+  const stepMinutes = usageStepMinutes(step);
   return {
     sinceDay: UsageDay.make(start.toISOString().slice(0, 10)),
     untilDay: UsageDay.make(untilDay),
     timeZone,
-    resolution,
-    // Seven daily points are too few to show when the work happened.
-    ...(days === 7 ? { splitDays: true, untilTime: usageDayPart(now.getTime(), timeZone) } : {}),
+    resolution: "day",
+    step,
+    ...(stepMinutes === undefined
+      ? {}
+      : { untilTime: usagePeriodAt(now.getTime(), timeZone, stepMinutes) }),
   };
 }

@@ -10,12 +10,12 @@ import type {
 } from "@t3tools/contracts/usage";
 
 import { EMPTY_TOTALS, type UsageRecord } from "@t3tools/provider-core/server/usage";
-import { formatUsageDay, usageDayPart } from "@t3tools/shared/usageFormat";
+import { formatUsageDay, usagePeriodAt } from "@t3tools/shared/usageFormat";
 import { lookupRate, priceUsageWithCacheSavings, type RateTable } from "./usagePricing.ts";
 
 function makeDayFormatter(
   timeZone: string,
-  splitDays = false,
+  stepMinutes?: number,
 ): (timestampMs: number) => string | null {
   let format: Intl.DateTimeFormat;
   try {
@@ -78,20 +78,21 @@ function makeDayFormatter(
     for (let s = Math.ceil(start / slotMs); (s + 1) * slotMs <= end; s++) days.set(s, label);
     return label;
   };
-  if (splitDays) {
+  if (stepMinutes !== undefined) {
     const zone = format.resolvedOptions().timeZone;
-    const parts = new Map<number, string | null>();
+    const periodAt = (timestampMs: number) => usagePeriodAt(timestampMs, zone, stepMinutes);
+    const periods = new Map<number, string | null>();
     return (timestampMs) => {
       if (!(Math.abs(timestampMs) <= MAX_DATE_MS)) return null;
       const slot = Math.floor(timestampMs / QUARTER_HOUR_MS);
-      let part = parts.get(slot);
-      if (part === undefined) {
-        const first = usageDayPart(slot * QUARTER_HOUR_MS, zone);
-        const last = usageDayPart(Math.min(MAX_DATE_MS, (slot + 1) * QUARTER_HOUR_MS - 1), zone);
-        part = first === last ? first : null;
-        parts.set(slot, part);
+      let period = periods.get(slot);
+      if (period === undefined) {
+        const first = periodAt(slot * QUARTER_HOUR_MS);
+        const last = periodAt(Math.min(MAX_DATE_MS, (slot + 1) * QUARTER_HOUR_MS - 1));
+        period = first === last ? first : null;
+        periods.set(slot, period);
       }
-      return part ?? usageDayPart(timestampMs, zone);
+      return period ?? periodAt(timestampMs);
     };
   }
   return (timestampMs) => {
@@ -144,7 +145,8 @@ export interface AggregateOptions {
   readonly rateModel?: (provider: UsageRecord["provider"], model: string) => string | undefined;
   readonly modelFilter?: UsageModelFilter;
   readonly resolution?: UsageResolution;
-  readonly splitDays?: boolean;
+  /** Splits days, or an hourly window, into steps of this length. */
+  readonly stepMinutes?: number;
   readonly sinceTimeMs?: number;
   readonly untilTimeMs?: number;
   /** Sessions T3 Code ran, by the provider's own id. Claude's subagents carry their parent's. */
@@ -362,9 +364,9 @@ export function preAggregateFileRecords(
 
 export function makeUsageDayFormatter(
   timeZone: string,
-  splitDays = false,
+  stepMinutes?: number,
 ): (timestampMs: number) => string | null {
-  return makeDayFormatter(timeZone, splitDays);
+  return makeDayFormatter(timeZone, stepMinutes);
 }
 
 function accumulateRecord(
@@ -505,7 +507,11 @@ export class UsageAggregator {
   readonly #buckets = new Map<string, MutableBucket>();
   readonly #seen = new Map<string, Contribution>();
   readonly #toDay: (timestampMs: number) => string | null;
-  readonly #hourlyWindow: { readonly sinceTimeMs: number; readonly untilTimeMs: number } | null;
+  readonly #hourlyWindow: {
+    readonly sinceTimeMs: number;
+    readonly untilTimeMs: number;
+    readonly stepMs: number;
+  } | null;
   readonly #options: AggregateOptions;
   #lastBucket: {
     readonly day: string;
@@ -518,14 +524,16 @@ export class UsageAggregator {
 
   constructor(options: AggregateOptions) {
     this.#options = options;
-    this.#toDay = makeDayFormatter(options.timeZone, options.splitDays);
-    if (options.resolution === "hour") {
+    const isHourly = options.resolution === "hour";
+    this.#toDay = makeDayFormatter(options.timeZone, isHourly ? undefined : options.stepMinutes);
+    if (isHourly) {
       if (options.sinceTimeMs === undefined || options.untilTimeMs === undefined) {
         throw new Error("Hourly usage aggregation requires exact time bounds");
       }
       this.#hourlyWindow = {
         sinceTimeMs: options.sinceTimeMs,
         untilTimeMs: options.untilTimeMs,
+        stepMs: (options.stepMinutes ?? 60) * 60_000,
       };
     } else {
       this.#hourlyWindow = null;
@@ -631,7 +639,9 @@ export class UsageAggregator {
     const hourIndex =
       this.#hourlyWindow === null
         ? -1
-        : Math.floor((record.timestampMs - this.#hourlyWindow.sinceTimeMs) / HOUR_MS);
+        : Math.floor(
+            (record.timestampMs - this.#hourlyWindow.sinceTimeMs) / this.#hourlyWindow.stepMs,
+          );
     return this.#bucketFor(day, hourIndex, record.provider, record.model, source);
   }
 
@@ -682,7 +692,7 @@ export class UsageAggregator {
     }
     const window = this.#hourlyWindow;
     const hourStart =
-      window === null ? "" : new Date(window.sinceTimeMs + hourIndex * HOUR_MS).toISOString();
+      window === null ? "" : new Date(window.sinceTimeMs + hourIndex * window.stepMs).toISOString();
     const key = `${day}\u0000${hourStart}\u0000${provider}\u0000${model}\u0000${source}`;
     let bucket = this.#buckets.get(key);
     if (bucket === undefined) {

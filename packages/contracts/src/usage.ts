@@ -36,6 +36,9 @@ export type UsageDay = typeof UsageDay.Type;
 export const UsageResolution = Schema.Literals(["day", "hour"]);
 export type UsageResolution = typeof UsageResolution.Type;
 
+export const UsageStep = Schema.Literals(["hour", "6hours", "day"]);
+export type UsageStep = typeof UsageStep.Type;
+
 export const UsageCostSource = Schema.Literals(["providerReported", "modelPriced", "unpriced"]);
 export type UsageCostSource = typeof UsageCostSource.Type;
 
@@ -59,7 +62,7 @@ export type UsageCategoryCost = typeof UsageCategoryCost.Type;
 
 export const UsageBucket = Schema.Struct({
   day: UsageDay,
-  /** An instant for `hour` resolution; local time without an offset for `splitDays`. */
+  /** An instant for `hour` resolution; otherwise local time without an offset. */
   hourStart: Schema.optional(TrimmedNonEmptyString),
   provider: UsageProviderKind,
   model: TrimmedNonEmptyString,
@@ -151,10 +154,10 @@ export const UsageSummaryInput = Schema.Struct({
   /** IANA bucketing zone; offsets fail across DST boundaries. */
   timeZone: TrimmedNonEmptyString,
   resolution: Schema.optional(UsageResolution),
-  /** Splits days into six-hour buckets. Older servers ignore this and answer in whole days. */
-  splitDays: Schema.optional(Schema.Boolean),
+  /** How finely to chart the window. Servers only bucket by it when it is shorter than a day. */
+  step: Schema.optional(UsageStep),
   sinceTime: Schema.optional(TrimmedNonEmptyString),
-  /** With `splitDays`, only the part the client's chart runs through; servers ignore it. */
+  /** Without `hour` resolution, only where the client's chart ends; servers ignore it. */
   untilTime: Schema.optional(TrimmedNonEmptyString),
   awaitRefresh: Schema.optional(Schema.Boolean),
   /** Accept an immediate answer from the last scan; its sources are marked refreshing. */
@@ -189,6 +192,8 @@ export const UsageSummary = Schema.Struct({
   scanDurationMs: NonNegativeInt,
   /** The filter the server applied; absent means unfiltered, including servers that predate filters. */
   modelFilter: Schema.optional(UsageModelFilter),
+  /** The step shorter than a day that buckets are split by. Older servers send whole hours or days. */
+  step: Schema.optional(UsageStep),
   /** Absent from servers that read every provider without asking. */
   accessRequests: Schema.optional(ForwardCompatibleArray(UsageAccessRequest)),
   /** Content digest of this summary's bucket payload for conditional `ifRevision` re-reads. */

@@ -1,5 +1,5 @@
 import type { UsageProviderKind } from "@t3tools/contracts/usage";
-import type { DailyTotals } from "@t3tools/shared/usageMerge";
+import type { UsagePeriod } from "@t3tools/shared/usageMerge";
 
 import { PROVIDER_ORDER } from "./usageProviders.ts";
 
@@ -21,33 +21,29 @@ export interface UsageChartBar {
 
 /** Raw stacked totals per period, preserving PROVIDER_ORDER for interactive scrubbing. */
 export function buildChartDays(
-  days: readonly string[],
-  daily: readonly DailyTotals[],
+  periods: readonly UsagePeriod[],
   metric: UsageChartMetric,
 ): readonly UsageChartDay[] {
-  const byDay = new Map(daily.map((totals) => [totals.day, totals]));
-  return days.map((day) => {
-    const totals = byDay.get(day);
+  return periods.map(({ start, byProvider }) => {
     const values = PROVIDER_ORDER.flatMap((provider) => {
-      const entry = totals?.byProvider.get(provider);
+      const entry = byProvider.get(provider);
       const value = entry === undefined ? 0 : metric === "cost" ? entry.costUsd : entry.totalTokens;
       return value > 0 ? [{ provider, value }] : [];
     });
-    return { day, values, total: values.reduce((sum, entry) => sum + entry.value, 0) };
+    return { day: start, values, total: values.reduce((sum, entry) => sum + entry.value, 0) };
   });
 }
 
 /** One stacked bar per period, scaled so the tallest period fills `height`. */
 export function buildChartBars(
-  days: readonly string[],
-  daily: readonly DailyTotals[],
+  periods: readonly UsagePeriod[],
   metric: UsageChartMetric,
   height: number,
 ): readonly UsageChartBar[] {
-  const periods = buildChartDays(days, daily, metric);
-  const peak = periods.reduce((max, period) => Math.max(max, period.total), 0);
+  const days = buildChartDays(periods, metric);
+  const peak = days.reduce((max, period) => Math.max(max, period.total), 0);
   const scale = peak === 0 ? 0 : height / peak;
-  return periods.map((period) => ({
+  return days.map((period) => ({
     day: period.day,
     height: period.total * scale,
     segments: period.values.map((entry) => ({

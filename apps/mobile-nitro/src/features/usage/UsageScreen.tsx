@@ -2,17 +2,16 @@ import { useAtomValue } from "@effect/atom-react";
 import { toggleUsageProvider } from "@t3tools/client-runtime/state/usage";
 import { usageProgress } from "@t3tools/client-runtime/state/usage-progress";
 import type { UsageAccessPrompt } from "@t3tools/client-runtime/state/usage-access";
-import { usageChartPoints } from "@t3tools/client-runtime/state/usage-selection";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { UsageProviderKind } from "@t3tools/contracts/usage";
 import {
   formatCount,
-  formatDayPartShort,
-  formatHourShort,
   formatPercent,
+  formatPeriodShort,
   formatTokens,
   formatUsd,
   makeWindow,
+  usageChart,
 } from "@t3tools/shared/usageFormat";
 import { formatCacheSavings, usageSourceMessages } from "@t3tools/shared/usageFormatCopy";
 import { CHATGPT_USAGE_URL } from "@t3tools/shared/usageLimits";
@@ -20,8 +19,8 @@ import { collectExternalUsageLinks } from "@t3tools/shared/usageLimitsCopy";
 import {
   isModelCostUnknown,
   splitOutputTokens,
-  type DailyTotals,
   type MergedUsage,
+  type UsagePeriod,
 } from "@t3tools/shared/usageMerge";
 import { msg, part, plural, type Msg } from "gt-i18n";
 import {
@@ -176,11 +175,10 @@ export function UsageScreen() {
     }
     setView(next);
   }, []);
-  const selectWindow = (days: number) =>
-    setWindowSelection({ days, window: makeWindow(days, undefined, days === 1 ? "hour" : "day") });
+  const selectWindow = (days: number) => setWindowSelection({ days, window: makeWindow(days) });
   const refreshWindow = () => {
     if (refreshingRef.current) return;
-    const nextWindow = makeWindow(windowDays, undefined, isPast24Hours ? "hour" : "day");
+    const nextWindow = makeWindow(windowDays);
     if (
       window === null ||
       nextWindow.sinceDay !== window.sinceDay ||
@@ -407,24 +405,23 @@ export function UsageScreen() {
       const dim = (node: ReactNode) => (
         <View style={{ opacity: progress.dimmed ? 0.5 : 1 }}>{node}</View>
       );
-      const { periods, totals } = usageChartPoints(window, merged);
+      const { periods, rows } = usageChart(window, merged);
       add(
         "chart",
         dim(
           <ChartCard
             merged={merged}
-            days={periods}
-            daily={totals}
+            periods={periods}
             metric={metric}
-            isPast24Hours={isPast24Hours}
-            sinceDay={window.sinceDay}
-            untilDay={window.untilDay}
             timeZone={window.timeZone}
             progressLabel={progress.label}
           />,
         ),
       );
-      add("totals", dim(<TotalsSection merged={merged} isPast24Hours={isPast24Hours} />));
+      add(
+        "totals",
+        dim(<TotalsSection merged={merged} rows={rows} isPast24Hours={isPast24Hours} />),
+      );
       if (metric === "cost" ? merged.costUsd > 0 : merged.totalTokens > 0) {
         add("breakdown", dim(<BreakdownSection merged={merged} metric={metric} />));
       }
@@ -592,12 +589,8 @@ function UsageSummary(props: { readonly merged: MergedUsage; readonly metric: Us
 
 function ChartCard(props: {
   readonly merged: MergedUsage;
-  readonly days: readonly string[];
-  readonly daily: readonly DailyTotals[];
+  readonly periods: readonly UsagePeriod[];
   readonly metric: UsageChartMetric;
-  readonly isPast24Hours: boolean;
-  readonly sinceDay: string;
-  readonly untilDay: string;
   readonly timeZone: string;
   readonly progressLabel: string | null;
 }) {
@@ -605,13 +598,11 @@ function ChartCard(props: {
   const m = useMessages();
   const locale = useFormattingLocale();
   const [scrubIndex, setScrubIndex] = useState<number | null>(null);
-  const hasActivity = props.daily.some((period) => period.totalTokens > 0);
-  const axisLabel = (index: number, day: string) =>
-    props.isPast24Hours
-      ? formatHourShort(props.days[index] ?? "", props.timeZone)
-      : formatDayPartShort(day, true, locale);
+  const hasActivity = props.periods.some((period) => period.totalTokens > 0);
+  const axisLabel = (period: UsagePeriod | undefined) =>
+    period === undefined ? "" : formatPeriodShort(period.start, props.timeZone, true, locale);
 
-  const chartDays = buildChartDays(props.days, props.daily, props.metric);
+  const chartDays = buildChartDays(props.periods, props.metric);
   const scrubbed =
     scrubIndex !== null && scrubIndex >= 0 && scrubIndex < chartDays.length
       ? chartDays[scrubIndex]!
@@ -633,7 +624,7 @@ function ChartCard(props: {
                     : formatTokens(scrubbed.total, locale)}
                 </Text>
                 <Text fontSize={14} color={theme.secondary}>
-                  {axisLabel(scrubIndex!, scrubbed.day)}
+                  {axisLabel(props.periods[scrubIndex!])}
                 </Text>
               </View>
               <Text fontSize={14} color={theme.secondary} numberOfLines={1} iosRenderer="label">
@@ -669,8 +660,7 @@ function ChartCard(props: {
       </View>
       {hasActivity ? (
         <UsageDailyChart
-          days={props.days}
-          daily={props.daily}
+          periods={props.periods}
           metric={props.metric}
           height={CHART_HEIGHT}
           onSelectIndex={setScrubIndex}
@@ -684,10 +674,10 @@ function ChartCard(props: {
       )}
       <View layout={{ flexDirection: "row", justifyContent: "space-between" }}>
         <Text fontSize={12} color={theme.tertiary}>
-          {axisLabel(0, props.sinceDay)}
+          {axisLabel(props.periods[0])}
         </Text>
         <Text fontSize={12} color={theme.tertiary}>
-          {axisLabel(props.days.length - 1, props.untilDay)}
+          {axisLabel(props.periods.at(-1))}
         </Text>
       </View>
       {props.merged.providers.length > 0 ? (
@@ -789,13 +779,15 @@ function MetricCell(props: {
   );
 }
 
-function TotalsSection(props: { readonly merged: MergedUsage; readonly isPast24Hours: boolean }) {
+function TotalsSection(props: {
+  readonly merged: MergedUsage;
+  readonly rows: readonly UsagePeriod[];
+  readonly isPast24Hours: boolean;
+}) {
   const { merged } = props;
   const m = useMessages();
   const locale = useFormattingLocale();
-  const activePeriods = (props.isPast24Hours ? merged.hourly : merged.daily).filter(
-    (period) => period.totalTokens > 0,
-  ).length;
+  const activePeriods = props.rows.filter((period) => period.totalTokens > 0).length;
   const periodAverage = activePeriods === 0 ? 0 : merged.totalTokens / activePeriods;
   const observedInput = merged.uncachedInputTokens + merged.cachedInputTokens;
   const cachedShare = observedInput === 0 ? 0 : merged.cachedInputTokens / observedInput;

@@ -42,7 +42,7 @@ import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as SqlClient from "effect/sql/SqlClient";
 
 import { ATOMIC_WRITE_TEMP_PREFIX, writeFileStringAtomically } from "@t3tools/shared/atomicWrite";
-import { formatMalformedUsageWarning } from "@t3tools/shared/usageFormat";
+import { formatMalformedUsageWarning, usageStepMinutes } from "@t3tools/shared/usageFormat";
 import * as ServerConfig from "../config.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import { BUILT_IN_USAGE_DRIVERS, type BuiltInUsageReadersEnv } from "../provider/builtInDrivers.ts";
@@ -2115,7 +2115,7 @@ export const make = Effect.gen(function* () {
     const modelAliases = resolveModelAliases(settings.usageModelAliases);
     const sources: UsageSource[] = [];
     const isDaily = input.resolution !== "hour";
-    const splitDays = bucketing(input) === "splitDay";
+    const stepMinutes = usageStepMinutes(input.step);
 
     // Deleted transcripts' saved usage still aggregates and deduplicates normally.
     const retainedSinceMs = Math.max(windowStartMs, retentionCutoffMs);
@@ -2297,7 +2297,7 @@ export const make = Effect.gen(function* () {
       sinceDay: input.sinceDay,
       untilDay: input.untilDay,
       resolution: input.resolution ?? "day",
-      splitDays,
+      ...(stepMinutes === undefined ? {} : { stepMinutes }),
       ...hourlyWindow,
       rates: scanRates,
       priceOverrides,
@@ -2405,11 +2405,11 @@ export const make = Effect.gen(function* () {
           settings.usagePriceOverrides,
           settings.usageModelAliases,
           input.modelFilter ?? null,
-          splitDays,
+          stepMinutes ?? null,
         ])
       : "";
     const rollupDayFormatter = isDaily
-      ? makeUsageDayFormatter(input.timeZone, splitDays)
+      ? makeUsageDayFormatter(input.timeZone, stepMinutes)
       : undefined;
     let rollupsBuilt = 0;
     const getOrBuildRollup = (entry: CachedFile): PreAggregatedFileRollup => {
@@ -2655,6 +2655,7 @@ export const make = Effect.gen(function* () {
       sources,
       pricing: summaryPricing,
       scanDurationMs: Math.max(0, finishedAtMs - startedAtMs),
+      ...(stepMinutes === undefined ? {} : { step: input.step }),
       ...(input.modelFilter === undefined ? {} : { modelFilter: input.modelFilter }),
       accessRequests: pendingAccessRequests,
       revision,
@@ -2768,9 +2769,11 @@ export const make = Effect.gen(function* () {
   return { readSummary, refreshRates, readRates, awaitPersisted } as const;
 });
 
+/** Windows that differ only in a step of a day or longer share one scan. */
 function bucketing(input: UsageSummaryInput) {
-  if (input.resolution === "hour") return "hour";
-  return input.splitDays === true ? "splitDay" : "day";
+  const resolution = input.resolution ?? "day";
+  const stepMinutes = usageStepMinutes(input.step);
+  return stepMinutes === undefined ? resolution : `${resolution}/${stepMinutes}`;
 }
 
 const encodeRevisionPayload = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));

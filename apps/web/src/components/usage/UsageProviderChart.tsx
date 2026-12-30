@@ -1,16 +1,15 @@
 import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
-import type { UsageProviderKind } from "@t3tools/contracts/usage";
+import type { UsageProviderKind, UsageSummaryInput } from "@t3tools/contracts/usage";
 import { T, useGT, useLocale, useMessages } from "gt-react";
 import { useLayoutEffect, useRef, useState } from "react";
 
-import type { DailyTotals, HourlyTotals } from "@t3tools/shared/usageMerge";
+import type { MergedUsage, UsagePeriod } from "@t3tools/shared/usageMerge";
 import {
-  enumerateDayParts,
-  formatDayPartShort,
   formatDayShort,
-  formatHourShort,
+  formatPeriodShort,
   formatTokens,
   formatUsd,
+  usageChart,
 } from "@t3tools/shared/usageFormat";
 import { formatRelativeHourShort } from "@t3tools/shared/usageFormatCopy";
 import { cn } from "~/lib/utils";
@@ -28,14 +27,9 @@ export type UsageChartMetric = "tokens" | "cost";
 interface UsageProviderChartProps {
   readonly providers: readonly UsageProviderKind[];
   readonly loadingProviders?: ReadonlySet<UsageProviderKind>;
-  readonly days: readonly string[];
-  readonly daily: readonly DailyTotals[];
-  readonly hours: readonly string[];
-  readonly hourly: readonly HourlyTotals[];
+  readonly window: UsageSummaryInput;
+  readonly merged: MergedUsage;
   readonly metric: UsageChartMetric;
-  readonly referenceTime: string | undefined;
-  readonly resolution: "day" | "hour";
-  readonly timeZone: string;
   readonly hour12: boolean;
 }
 
@@ -53,25 +47,23 @@ interface Point {
 }
 
 function valueFor(
-  totals: DailyTotals | HourlyTotals | undefined,
+  totals: UsagePeriod,
   provider: UsageProviderKind,
   metric: UsageChartMetric,
 ): number {
-  const entry = totals?.byProvider.get(provider);
+  const entry = totals.byProvider.get(provider);
   if (entry === undefined) return 0;
   return metric === "tokens" ? entry.totalTokens : entry.costUsd;
 }
 
 function buildPeriodColumns(
-  periods: readonly string[],
-  byPeriod: ReadonlyMap<string, DailyTotals | HourlyTotals>,
+  periods: readonly UsagePeriod[],
   metric: UsageChartMetric,
 ): readonly DayColumn[] {
   return periods.map((period) => {
-    const entry = byPeriod.get(period);
     const bands = PROVIDER_ORDER.map((provider) => ({
       provider,
-      value: valueFor(entry, provider, metric),
+      value: valueFor(period, provider, metric),
     }));
     return { bands, total: bands.reduce((sum, band) => sum + band.value, 0) };
   });
@@ -201,13 +193,12 @@ function valueToY(value: number, max: number) {
 }
 
 function buildChart(
-  periods: readonly string[],
-  byPeriod: ReadonlyMap<string, DailyTotals | HourlyTotals>,
+  periods: readonly UsagePeriod[],
   metric: UsageChartMetric,
   providers: readonly UsageProviderKind[],
   loadingProviders: ReadonlySet<UsageProviderKind>,
 ) {
-  const columns = buildPeriodColumns(periods, byPeriod, metric);
+  const columns = buildPeriodColumns(periods, metric);
   // Labels show whole tokens or whole cents, so finer steps would repeat a label.
   const scale = chartScale(columns, loadingProviders, metric === "tokens" ? 1 : 0.01);
   const stepX = periods.length < 2 ? 0 : VIEW_WIDTH / (periods.length - 1);
@@ -422,31 +413,19 @@ function UsageChartPlot({
 export function UsageProviderChart({
   providers,
   loadingProviders = NONE_LOADING,
-  days,
-  daily,
-  hours,
-  hourly,
+  window,
+  merged,
   metric,
-  referenceTime,
-  resolution,
-  timeZone,
   hour12,
 }: UsageProviderChartProps) {
   const gt = useGT();
   const locale = useLocale();
   const m = useMessages();
-  const dayParts =
-    resolution === "day" ? enumerateDayParts(days, hourly.at(-1)?.hourStart, referenceTime) : [];
-  const splitDays = dayParts.length > 0;
-  const periods = resolution === "hour" ? hours : splitDays ? dayParts : days;
-  const totals: readonly (DailyTotals | HourlyTotals)[] =
-    resolution === "hour" || splitDays ? hourly : daily;
-  const byPeriod = new Map(
-    totals.map((entry) => ["hourStart" in entry ? entry.hourStart : entry.day, entry]),
-  );
+  const { resolution, timeZone, untilTime } = window;
+  const chart = usageChart(window, merged);
+  const periods = chart.periods.map(({ start }) => start);
   const { columns, scale, paths, stepX } = buildChart(
-    periods,
-    byPeriod,
+    chart.periods,
     metric,
     providers,
     loadingProviders,
@@ -459,14 +438,12 @@ export function UsageProviderChart({
     metric === "tokens" ? formatTokens(value, locale) : formatUsd(value, locale);
   const formatPeriod = (period: string) =>
     resolution === "hour"
-      ? formatHourShort(period, timeZone, hour12, locale)
+      ? formatPeriodShort(period, timeZone, hour12, locale)
       : formatDayShort(period.slice(0, 10), locale);
   const formatTooltipPeriod = (period: string) =>
-    resolution === "hour" && referenceTime !== undefined
-      ? formatRelativeHourShort(period, referenceTime, timeZone, hour12, m, locale)
-      : splitDays
-        ? formatDayPartShort(period, hour12, locale)
-        : formatPeriod(period);
+    resolution === "hour" && untilTime !== undefined
+      ? formatRelativeHourShort(period, untilTime, timeZone, hour12, m, locale)
+      : formatPeriodShort(period, timeZone, hour12, locale);
 
   return (
     <div className="flex flex-col gap-1">
@@ -556,17 +533,17 @@ export function UsageProviderChart({
       <div className="sr-only">
         <table>
           <caption>
-            {resolution === "hour"
+            {chart.step === "hour"
               ? metric === "tokens"
                 ? gt`Hourly processed tokens by provider`
                 : gt`Hourly cost by provider`
-              : splitDays
+              : chart.step === "day"
                 ? metric === "tokens"
-                  ? gt`Processed tokens`
-                  : gt`Cost`
-                : metric === "tokens"
                   ? gt`Daily processed tokens by provider`
-                  : gt`Daily cost by provider`}
+                  : gt`Daily cost by provider`
+                : metric === "tokens"
+                  ? gt`Processed tokens`
+                  : gt`Cost`}
           </caption>
           <thead>
             <tr>

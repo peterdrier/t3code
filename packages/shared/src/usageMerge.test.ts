@@ -6,10 +6,12 @@ import {
   type UsageBucket,
   type UsageDay,
   type UsageProviderKind,
+  type UsageSummaryInput,
 } from "@t3tools/contracts/usage";
 import { describe, expect, it } from "vite-plus/test";
 import * as Schema from "effect/Schema";
 
+import { usageChart } from "./usageFormat.ts";
 import { mergeUsage, type EnvironmentUsage } from "./usageMerge.ts";
 
 const decodeSummary = Schema.decodeUnknownSync(UsageSummary);
@@ -113,26 +115,46 @@ describe("mergeUsage", () => {
     expect(costs(mixed).cacheSavingsStatus).toBe("partial");
   });
 
-  it("offers parts of a day only when every server sent them", () => {
-    const part = bucket({ hourStart: "2026-08-07T06:00" });
-    const merge = (...buckets: UsageBucket[]) =>
-      mergeUsage(
-        buckets.map((b, index) => {
-          const hostId = String(index);
-          return environment(
-            hostId,
-            summary([b], [{ provider: "claude", hostId, homePath: "/a" }]),
-          );
-        }),
-        USAGE_CONTRACT_VERSION,
+  it("charts parts of a day only when every server sent them", () => {
+    const window: UsageSummaryInput = {
+      sinceDay: "2026-08-06" as UsageDay,
+      untilDay: "2026-08-07" as UsageDay,
+      timeZone: "UTC",
+      step: "6hours",
+      untilTime: "2026-08-07T06:00",
+    };
+    const chart = (...sent: Pick<UsageSummary, "buckets" | "step">[]) => {
+      const environments = sent.map((overrides, index) => {
+        const hostId = String(index);
+        const source = { provider: "claude" as const, hostId, homePath: "/a" };
+        return environment(hostId, { ...summary([], [source]), ...overrides });
+      });
+      const { step, periods } = usageChart(
+        window,
+        mergeUsage(environments, USAGE_CONTRACT_VERSION),
       );
+      return [step, periods.map(({ start, costUsd }) => [start, costUsd])];
+    };
+    const split = { buckets: [bucket({ hourStart: "2026-08-07T00:00" })], step: "6hours" as const };
 
-    expect(merge(part, part).hourly).toMatchObject([
-      { hourStart: "2026-08-07T06:00", costUsd: 20 },
+    expect(chart(split, split)).toEqual([
+      "6hours",
+      [
+        ["2026-08-06T00:00", 0],
+        ["2026-08-06T06:00", 0],
+        ["2026-08-06T12:00", 0],
+        ["2026-08-06T18:00", 0],
+        ["2026-08-07T00:00", 20],
+        ["2026-08-07T06:00", 0],
+      ],
     ]);
-    const mixed = merge(part, bucket());
-    expect(mixed.hourly).toEqual([]);
-    expect(mixed.daily).toMatchObject([{ day: "2026-08-07", costUsd: 20 }]);
+    expect(chart(split, { buckets: [bucket()] })).toEqual([
+      "day",
+      [
+        ["2026-08-06", 0],
+        ["2026-08-07", 20],
+      ],
+    ]);
   });
 
   it("counts a shared transcript directory once", () => {
@@ -275,9 +297,10 @@ describe("mergeUsage", () => {
         ],
         USAGE_CONTRACT_VERSION,
       );
-      expect(merged.daily.map(({ day, costUsd }) => [day, costUsd])).toEqual([
-        ["2026-08-07", 5],
-        ["2026-08-08", 10],
+      expect(merged.periods.map(({ start, costUsd }) => [start, costUsd])).toEqual([
+        [complete[0]?.hourStart ?? "2026-08-07", 5],
+        ["2026-08-08T00:00", 5],
+        ["2026-08-08T06:00", 5],
       ]);
     }
   });
@@ -314,7 +337,7 @@ describe("mergeUsage", () => {
       expect(merged.costUsd).toBe(13);
       expect(merged.records).toBe(6);
       expect(merged.sessions).toBe(2);
-      expect(merged.daily.map(({ day, costUsd }) => [day, costUsd])).toEqual([
+      expect(merged.periods.map(({ start, costUsd }) => [start, costUsd])).toEqual([
         ["2026-08-07", 10],
         ["2026-08-08", 3],
       ]);

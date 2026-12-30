@@ -5,6 +5,7 @@ import {
   type UsageProviderKind,
   type UsageSource,
   type UsageSourceFingerprint,
+  type UsageStep,
   type UsageSummary,
   type UsageTokenTotals,
 } from "@t3tools/contracts/usage";
@@ -48,19 +49,33 @@ export function splitOutputTokens({ outputTokens, reasoningTokens }: UsageTokenT
   return { thinking, otherOutput: outputTokens - thinking };
 }
 
-export interface DailyTotals {
-  readonly day: string;
+export interface UsagePeriod {
+  /** A day, a local time, or an instant. Starts within one window sort by time. */
+  readonly start: string;
   readonly costUsd: number;
   readonly totalTokens: number;
   readonly byProvider: ReadonlyMap<UsageProviderKind, { costUsd: number; totalTokens: number }>;
 }
 
-export interface HourlyTotals {
-  readonly day: string;
-  readonly hourStart: string;
-  readonly costUsd: number;
-  readonly totalTokens: number;
-  readonly byProvider: ReadonlyMap<UsageProviderKind, { costUsd: number; totalTokens: number }>;
+/** Collects usage into the period it falls in. */
+export class UsagePeriodTotals implements UsagePeriod {
+  readonly start: string;
+  costUsd = 0;
+  totalTokens = 0;
+  readonly byProvider = new Map<UsageProviderKind, { costUsd: number; totalTokens: number }>();
+
+  constructor(start: string) {
+    this.start = start;
+  }
+
+  add(provider: UsageProviderKind, usage: { costUsd: number; totalTokens: number }): void {
+    const held = this.byProvider.get(provider) ?? { costUsd: 0, totalTokens: 0 };
+    held.costUsd += usage.costUsd;
+    held.totalTokens += usage.totalTokens;
+    this.byProvider.set(provider, held);
+    this.costUsd += usage.costUsd;
+    this.totalTokens += usage.totalTokens;
+  }
 }
 
 export interface CostQuality {
@@ -141,9 +156,10 @@ export interface MergedUsage {
   readonly sessions: number;
   readonly providers: readonly ProviderTotals[];
   readonly models: readonly ModelTotals[];
-  readonly daily: readonly DailyTotals[];
-  /** Empty when any bucket covers a whole day, as an older server's do. */
-  readonly hourly: readonly HourlyTotals[];
+  /** The periods with usage, as finely as servers sent them. */
+  readonly periods: readonly UsagePeriod[];
+  /** The step every contributing server split its buckets by, if they agree on one. */
+  readonly step: UsageStep | undefined;
   readonly costQuality: CostQuality;
   readonly categoryCost: CategoryCost;
   readonly speedCost: SpeedCost;
@@ -433,8 +449,8 @@ const EMPTY_MERGED: MergedUsage = {
   sessions: 0,
   providers: [],
   models: [],
-  daily: [],
-  hourly: [],
+  periods: [],
+  step: undefined,
   costQuality: {
     providerReportedShare: 0,
     modelPricedShare: 0,
@@ -516,25 +532,8 @@ export function mergeUsage(
       unpricedTokens: number;
     }
   >();
-  const dailyAccumulator = new Map<
-    string,
-    {
-      costUsd: number;
-      totalTokens: number;
-      byProvider: Map<UsageProviderKind, { costUsd: number; totalTokens: number }>;
-    }
-  >();
-  const hourlyAccumulator = new Map<
-    string,
-    {
-      day: string;
-      hourStart: string;
-      costUsd: number;
-      totalTokens: number;
-      byProvider: Map<UsageProviderKind, { costUsd: number; totalTokens: number }>;
-    }
-  >();
-  let hasWholeDays = false;
+  const periodAccumulator = new Map<string, UsagePeriodTotals>();
+  const steps = new Set<UsageStep | undefined>();
   const contributingEnvironments: EnvironmentId[] = [];
 
   for (const environment of current) {
@@ -545,7 +544,10 @@ export function mergeUsage(
       sessionsByFingerprint,
       sourceKey,
     );
-    if (buckets.length > 0) contributingEnvironments.push(environment.environmentId);
+    if (buckets.length > 0) {
+      contributingEnvironments.push(environment.environmentId);
+      steps.add(environment.summary.step);
+    }
 
     for (const [providerKind, providerSessions] of sessionsByProvider) {
       sessions += providerSessions;
@@ -628,40 +630,10 @@ export function mergeUsage(
       }
       modelAccumulator.set(modelKey, model);
 
-      const day = dailyAccumulator.get(bucket.day) ?? {
-        costUsd: 0,
-        totalTokens: 0,
-        byProvider: new Map<UsageProviderKind, { costUsd: number; totalTokens: number }>(),
-      };
-      day.costUsd += bucket.costUsd;
-      day.totalTokens += tokens;
-      const dayProvider = day.byProvider.get(bucket.provider) ?? { costUsd: 0, totalTokens: 0 };
-      dayProvider.costUsd += bucket.costUsd;
-      dayProvider.totalTokens += tokens;
-      day.byProvider.set(bucket.provider, dayProvider);
-      dailyAccumulator.set(bucket.day, day);
-
-      if (bucket.hourStart === undefined) {
-        hasWholeDays = true;
-      } else {
-        const hour = hourlyAccumulator.get(bucket.hourStart) ?? {
-          day: bucket.day,
-          hourStart: bucket.hourStart,
-          costUsd: 0,
-          totalTokens: 0,
-          byProvider: new Map<UsageProviderKind, { costUsd: number; totalTokens: number }>(),
-        };
-        hour.costUsd += bucket.costUsd;
-        hour.totalTokens += tokens;
-        const hourProvider = hour.byProvider.get(bucket.provider) ?? {
-          costUsd: 0,
-          totalTokens: 0,
-        };
-        hourProvider.costUsd += bucket.costUsd;
-        hourProvider.totalTokens += tokens;
-        hour.byProvider.set(bucket.provider, hourProvider);
-        hourlyAccumulator.set(bucket.hourStart, hour);
-      }
+      const start = bucket.hourStart ?? bucket.day;
+      const period = periodAccumulator.get(start) ?? new UsagePeriodTotals(start);
+      period.add(bucket.provider, { costUsd: bucket.costUsd, totalTokens: tokens });
+      periodAccumulator.set(start, period);
     }
   }
 
@@ -694,18 +666,7 @@ export function mergeUsage(
     }))
     .sort((a, b) => b.costUsd - a.costUsd || b.totalTokens - a.totalTokens);
 
-  const daily: DailyTotals[] = [...dailyAccumulator.entries()]
-    .map(([day, totals]) => ({
-      day,
-      costUsd: totals.costUsd,
-      totalTokens: totals.totalTokens,
-      byProvider: totals.byProvider,
-    }))
-    .sort((a, b) => a.day.localeCompare(b.day));
-
-  const hourly: HourlyTotals[] = hasWholeDays
-    ? []
-    : [...hourlyAccumulator.values()].sort((a, b) => a.hourStart.localeCompare(b.hourStart));
+  const periods = [...periodAccumulator.values()].sort((a, b) => a.start.localeCompare(b.start));
 
   return {
     costUsd,
@@ -719,8 +680,8 @@ export function mergeUsage(
     sessions,
     providers,
     models,
-    daily,
-    hourly,
+    periods,
+    step: steps.size === 1 ? [...steps][0] : undefined,
     costQuality: {
       providerReportedShare: records === 0 ? 0 : providerReportedRecords / records,
       unpricedShare: records === 0 ? 0 : unpricedRecords / records,

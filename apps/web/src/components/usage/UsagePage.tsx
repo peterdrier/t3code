@@ -26,8 +26,6 @@ import {
 import {
   isCompatibleUsageContractVersion,
   isModelCostUnknown,
-  type DailyTotals,
-  type HourlyTotals,
   type MergedUsage,
 } from "@t3tools/shared/usageMerge";
 
@@ -50,8 +48,6 @@ import type { EnvironmentUsageStatus } from "@t3tools/client-runtime/state/usage
 import { useUsage } from "../../state/usage";
 import { useAtomCommand } from "../../state/use-atom-command";
 import {
-  enumerateDays,
-  enumerateHourStarts,
   formatCount,
   formatDateTimeShort,
   formatDayShort,
@@ -59,6 +55,7 @@ import {
   formatTokens,
   formatUsd,
   makeWindow,
+  usageChart,
 } from "@t3tools/shared/usageFormat";
 import {
   formatUsageContractMismatch,
@@ -206,11 +203,7 @@ export function UsagePage() {
   };
   const [windowSelection, setWindowSelection] = useState(() => ({
     days: preferences.windowDays,
-    window: makeWindow(
-      preferences.windowDays,
-      undefined,
-      preferences.windowDays === 1 ? "hour" : "day",
-    ),
+    window: makeWindow(preferences.windowDays),
   }));
   const metric = preferences.metric;
   const showingLimits = metric === "limits";
@@ -223,7 +216,6 @@ export function UsagePage() {
     useState<ReadonlySet<EnvironmentId> | null>(null);
   const hiddenProviders = new Set(preferences.hiddenProviders);
   const { days: windowDays, window } = windowSelection;
-  const isPast24Hours = windowDays === 1;
   const {
     merged: answeredUsage,
     environments,
@@ -266,10 +258,7 @@ export function UsagePage() {
   const selectWindow = (days: number) => {
     if (!isUsageWindowDays(days)) return;
     updatePreferences({ windowDays: days });
-    setWindowSelection({
-      days,
-      window: makeWindow(days, undefined, days === 1 ? "hour" : "day"),
-    });
+    setWindowSelection({ days, window: makeWindow(days) });
   };
   const selectMetric = (nextMetric: UsageMetric) => {
     if (nextMetric === "limits") setLimitsNow(Date.now());
@@ -343,7 +332,7 @@ export function UsagePage() {
       });
       return;
     }
-    const nextWindow = makeWindow(windowDays, undefined, isPast24Hours ? "hour" : "day");
+    const nextWindow = makeWindow(windowDays);
     if (
       nextWindow.sinceDay !== window.sinceDay ||
       nextWindow.untilDay !== window.untilDay ||
@@ -377,11 +366,6 @@ export function UsagePage() {
     if (showingLimits && connectedLimitsEnvironments) autoRefreshLimits();
   }, [showingLimits, connectedLimitsEnvironments]);
 
-  const days = enumerateDays(shownWindow.sinceDay, shownWindow.untilDay);
-  const hours =
-    shownWindow.sinceTime === undefined || shownWindow.untilTime === undefined
-      ? []
-      : enumerateHourStarts(shownWindow.sinceTime, shownWindow.untilTime);
   const showChatGptSharing =
     !hiddenProviders.has("codex") &&
     [...presentationsWithProviders].some(
@@ -583,8 +567,6 @@ export function UsagePage() {
                 merged={merged}
                 shownWindow={shownWindow}
                 hour12={hour12}
-                days={days}
-                hours={hours}
                 showingKept={showingKept}
                 metric={metric === "tokens" ? "tokens" : "cost"}
                 selectedEnvironments={selectedEnvironments}
@@ -602,14 +584,8 @@ export function UsagePage() {
           models={merged.models}
           environments={shown?.environments ?? selectedEnvironments}
           metric={metric === "tokens" ? "tokens" : "cost"}
-          chartWindow={{
-            days,
-            hours,
-            resolution: shownHourly ? "hour" : "day",
-            timeZone: shownWindow.timeZone,
-            referenceTime: shownWindow.untilTime,
-            hour12,
-          }}
+          window={shownWindow}
+          hour12={hour12}
           onSetPrice={(model) => setPriceDialog({ model })}
         />
       )}
@@ -631,8 +607,6 @@ function UsageOverview({
   merged,
   shownWindow,
   hour12,
-  days,
-  hours,
   showingKept,
   metric,
   selectedEnvironments,
@@ -644,8 +618,6 @@ function UsageOverview({
   readonly merged: MergedUsage;
   readonly shownWindow: UsageSummaryInput;
   readonly hour12: boolean;
-  readonly days: readonly string[];
-  readonly hours: readonly string[];
   readonly showingKept: boolean;
   readonly metric: "tokens" | "cost";
   readonly selectedEnvironments: readonly EnvironmentUsageStatus[];
@@ -685,9 +657,8 @@ function UsageOverview({
     ),
     m,
   );
-  const breakdownPeriods: readonly (DailyTotals | HourlyTotals)[] = (
-    shownHourly ? merged.hourly : merged.daily
-  ).toReversed();
+  const { step, rows } = usageChart(shownWindow, merged);
+  const breakdownPeriods = rows.filter((row) => row.byProvider.size > 0).toReversed();
   const breakdownModels =
     breakdown === "model" && metric === "tokens"
       ? sortModelsByTokens(merged.models)
@@ -832,29 +803,24 @@ function UsageOverview({
 
         <div className="flex min-w-0 flex-col gap-3">
           <h2 className="text-sm font-medium text-foreground">
-            {shownHourly
+            {step === "hour"
               ? metric === "tokens"
                 ? gt`Hourly processed tokens`
                 : gt`Hourly cost`
-              : merged.hourly.length > 0
+              : step === "day"
                 ? metric === "tokens"
-                  ? gt`Processed tokens`
-                  : gt`Cost`
-                : metric === "tokens"
                   ? gt`Daily processed tokens`
-                  : gt`Daily cost`}
+                  : gt`Daily cost`
+                : metric === "tokens"
+                  ? gt`Processed tokens`
+                  : gt`Cost`}
           </h2>
           <UsageProviderChart
             providers={activeProviders}
             loadingProviders={chartLoadingProviders}
-            days={days}
-            daily={merged.daily}
-            hours={hours}
-            hourly={merged.hourly}
+            window={shownWindow}
+            merged={merged}
             metric={metric}
-            referenceTime={shownWindow.untilTime}
-            resolution={shownHourly ? "hour" : "day"}
-            timeZone={shownWindow.timeZone}
             hour12={hour12}
           />
         </div>
@@ -1074,19 +1040,19 @@ function UsageOverview({
                 ) : (
                   breakdownPeriods.map((period) => (
                     <tr
-                      key={"hourStart" in period ? period.hourStart : period.day}
+                      key={period.start}
                       className="border-b border-border/50 transition-colors hover:bg-muted/50"
                     >
                       <td className="py-2 pl-2 text-foreground">
-                        {"hourStart" in period
+                        {shownHourly
                           ? breakdownHourLabel(
-                              period.hourStart,
-                              hours,
+                              period.start,
+                              rows,
                               shownWindow.timeZone,
                               hour12,
                               locale,
                             )
-                          : formatDayShort(period.day, locale)}
+                          : formatDayShort(period.start, locale)}
                       </td>
                       {activeProviders.map((provider) => (
                         <td

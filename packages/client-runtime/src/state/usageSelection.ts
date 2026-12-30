@@ -5,16 +5,9 @@ import {
   type UsageBucket,
   type UsageProviderKind,
   type UsageSummary,
-  type UsageSummaryInput,
 } from "@t3tools/contracts/usage";
 import { withoutUsageProviders } from "./usage.ts";
-import { enumerateDayParts, enumerateDays, enumerateHourStarts } from "@t3tools/shared/usageFormat";
-import {
-  mergeUsage,
-  type DailyTotals,
-  type EnvironmentUsage,
-  type MergedUsage,
-} from "@t3tools/shared/usageMerge";
+import { mergeUsage, type EnvironmentUsage, type MergedUsage } from "@t3tools/shared/usageMerge";
 
 /** One environment's answer for a usage window, as a usage page lists it. */
 export interface EnvironmentUsageStatus {
@@ -70,22 +63,5 @@ export function selectEnvironmentUsage(
     hiddenProviders,
     selectedEnvironments,
     merged: mergeAnsweredUsage(withoutUsageProviders(selectedEnvironments, hiddenProviders)),
-  };
-}
-
-/** The points a usage chart draws for `window`: hours, six-hour parts of days, or whole days. */
-export function usageChartPoints(window: UsageSummaryInput, merged: MergedUsage) {
-  const days = enumerateDays(window.sinceDay, window.untilDay);
-  const isHourly = window.resolution === "hour";
-  const parts = isHourly
-    ? enumerateHourStarts(window.sinceTime ?? "", window.untilTime ?? "")
-    : enumerateDayParts(days, merged.hourly.at(-1)?.hourStart, window.untilTime);
-  if (!isHourly && parts.length === 0) {
-    return { periods: days, totals: merged.daily, splitDays: false };
-  }
-  return {
-    periods: parts,
-    totals: merged.hourly.map((entry): DailyTotals => ({ ...entry, day: entry.hourStart })),
-    splitDays: !isHourly,
   };
 }

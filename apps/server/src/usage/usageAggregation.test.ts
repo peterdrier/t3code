@@ -183,13 +183,13 @@ describe("UsageAggregator", () => {
       timeZone: "America/New_York",
       sinceDay: "2026-11-01",
       untilDay: "2026-11-01",
-      splitDays: true,
+      stepMinutes: 360,
       rates,
     };
     const direct = new UsageAggregator(options);
     for (const row of rows) direct.add(row);
     const cached = new UsageAggregator(options);
-    const toPart = makeUsageDayFormatter(options.timeZone, true);
+    const toPart = makeUsageDayFormatter(options.timeZone, options.stepMinutes);
     for (const entry of preAggregateFileRecords(rows, options, toPart).buckets) {
       cached.addPreAggregated(entry);
     }

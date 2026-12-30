@@ -5,6 +5,7 @@ import {
   type CategoryCost,
   type ModelTotals,
   type SpeedCost,
+  type UsagePeriod,
 } from "@t3tools/shared/usageMerge";
 import { formatDateTimeShort, formatHourShort } from "@t3tools/shared/usageFormat";
 
@@ -15,14 +16,14 @@ import type { ShareSegment } from "./UsageShareBar";
 // A 24-hour window across spring-forward opens and closes on the same wall hour; date those two rows.
 export function breakdownHourLabel(
   hourStart: string,
-  hours: readonly string[],
+  hours: readonly UsagePeriod[],
   timeZone: string,
   hour12: boolean,
   locale?: string,
 ) {
   const label = (hour: string) => formatHourShort(hour, timeZone, hour12, locale);
-  const first = hours[0];
-  const last = hours.at(-1);
+  const first = hours[0]?.start;
+  const last = hours.at(-1)?.start;
   const endsCollide =
     first !== undefined && last !== undefined && first !== last && label(first) === label(last);
   return endsCollide && (hourStart === first || hourStart === last)

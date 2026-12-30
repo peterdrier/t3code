@@ -16,8 +16,8 @@ import {
   isCompatibleUsageContractVersion,
   isModelCostUnknown,
   splitOutputTokens,
-  type DailyTotals,
   type MergedUsage,
+  type UsagePeriod,
 } from "@t3tools/shared/usageMerge";
 import {
   formatCount,
@@ -25,6 +25,7 @@ import {
   formatTokens,
   formatUsd,
   makeWindow,
+  usageChart,
 } from "@t3tools/shared/usageFormat";
 import {
   formatUsageContractMismatch,
@@ -63,7 +64,6 @@ import { useWrappedUnopened } from "../../state/wrapped-notice";
 import { SettingsSection } from "../settings/components/SettingsSection";
 import { usageAxisDayLabel, usageAxisHourLabel } from "./usageAxisLabels";
 import type { UsageAccessPrompt } from "@t3tools/client-runtime/state/usage-access";
-import { usageChartPoints } from "@t3tools/client-runtime/state/usage-selection";
 import { UsageAccessCard } from "./UsageAccessCard";
 import { UsageDailyChart } from "./UsageDailyChart";
 import { toggleUsageEnvironment } from "./usageEnvironmentSelection";
@@ -198,7 +198,7 @@ function UsageScreen(props: {
     })),
   );
 
-  const { periods, totals, splitDays } = usageChartPoints(window, merged);
+  const { step, periods, rows } = usageChart(window, merged);
 
   const [refreshingUsage, setRefreshingUsage] = useState(false);
   const refreshingRef = useRef(false);
@@ -213,14 +213,11 @@ function UsageScreen(props: {
     m,
   );
   const selectWindow = (days: number) => {
-    setWindowSelection({
-      days,
-      window: makeWindow(days, undefined, days === 1 ? "hour" : "day"),
-    });
+    setWindowSelection({ days, window: makeWindow(days) });
   };
   const refreshWindow = () => {
     if (refreshingRef.current) return;
-    const nextWindow = makeWindow(windowDays, undefined, isPast24Hours ? "hour" : "day");
+    const nextWindow = makeWindow(windowDays);
     if (
       nextWindow.sinceDay !== window.sinceDay ||
       nextWindow.untilDay !== window.untilDay ||
@@ -239,8 +236,7 @@ function UsageScreen(props: {
 
   const chart = {
     merged,
-    days: periods,
-    daily: totals,
+    periods,
     metric,
     sinceDay: window.sinceDay,
     untilDay: window.untilDay,
@@ -453,17 +449,17 @@ function UsageScreen(props: {
                                 height={WIDE_CHART_HEIGHT}
                                 fill
                                 title={
-                                  isPast24Hours
+                                  step === "hour"
                                     ? metric === "cost"
                                       ? gt`Hourly cost`
                                       : gt`Hourly processed tokens`
-                                    : splitDays
+                                    : step === "day"
                                       ? metric === "cost"
-                                        ? gt({ context: "section heading" })`Cost`
-                                        : gt`Processed tokens`
-                                      : metric === "cost"
                                         ? gt`Daily cost`
                                         : gt`Daily processed tokens`
+                                      : metric === "cost"
+                                        ? gt({ context: "section heading" })`Cost`
+                                        : gt`Processed tokens`
                                 }
                               />
                             </View>
@@ -473,6 +469,7 @@ function UsageScreen(props: {
                         )}
                         <TotalsSection
                           merged={merged}
+                          rows={rows}
                           isPast24Hours={isPast24Hours}
                           columns={width >= 900 ? 6 : wide ? 3 : 2}
                         />
@@ -543,8 +540,7 @@ function UsageUpdating({
 
 function ChartCard(props: {
   readonly merged: MergedUsage;
-  readonly days: readonly string[];
-  readonly daily: readonly DailyTotals[];
+  readonly periods: readonly UsagePeriod[];
   readonly metric: UsageChartMetric;
   readonly sinceDay: string;
   readonly untilDay: string;
@@ -558,11 +554,11 @@ function ChartCard(props: {
 }) {
   const { merged, metric } = props;
   const locale = useLocale();
-  const hasActivity = props.daily.some((period) => period.totalTokens > 0);
+  const hasActivity = props.periods.some((period) => period.totalTokens > 0);
   const [fillHeight, setFillHeight] = useState(0);
   const height = props.fill ? Math.max(fillHeight, props.height) : props.height;
   const chart = hasActivity ? (
-    <UsageDailyChart days={props.days} daily={props.daily} metric={metric} height={height} />
+    <UsageDailyChart periods={props.periods} metric={metric} height={height} />
   ) : (
     <View style={{ height }} className="items-center justify-center">
       <Text className="text-base text-foreground-muted">
@@ -597,12 +593,12 @@ function ChartCard(props: {
       <View className="flex-row items-center justify-between">
         <Text className="text-xs text-foreground-tertiary">
           {props.isPast24Hours
-            ? usageAxisHourLabel(props.days[0] ?? "", locale, props.timeZone)
+            ? usageAxisHourLabel(props.periods[0]?.start ?? "", locale, props.timeZone)
             : usageAxisDayLabel(props.sinceDay, locale)}
         </Text>
         <Text className="text-xs text-foreground-tertiary">
           {props.isPast24Hours
-            ? usageAxisHourLabel(props.days[props.days.length - 1] ?? "", locale, props.timeZone)
+            ? usageAxisHourLabel(props.periods.at(-1)?.start ?? "", locale, props.timeZone)
             : usageAxisDayLabel(props.untilDay, locale)}
         </Text>
       </View>
@@ -756,6 +752,7 @@ function UsageRows({
 
 function TotalsSection(props: {
   readonly merged: MergedUsage;
+  readonly rows: readonly UsagePeriod[];
   readonly isPast24Hours: boolean;
   readonly columns: number;
 }) {
@@ -763,9 +760,7 @@ function TotalsSection(props: {
   const gt = useGT();
   const m = useMessages();
   const locale = useFormattingLocale();
-  const activePeriods = (props.isPast24Hours ? merged.hourly : merged.daily).filter(
-    (period) => period.totalTokens > 0,
-  ).length;
+  const activePeriods = props.rows.filter((period) => period.totalTokens > 0).length;
   const periodAverage = activePeriods === 0 ? 0 : merged.totalTokens / activePeriods;
   const observedInput = merged.uncachedInputTokens + merged.cachedInputTokens;
   const cachedShare = observedInput === 0 ? 0 : merged.cachedInputTokens / observedInput;

@@ -1,20 +1,19 @@
 import { View } from "react-native";
 
-import type { DailyTotals } from "@t3tools/shared/usageMerge";
+import type { UsagePeriod } from "@t3tools/shared/usageMerge";
 
 import { buildChartDays, type UsageChartMetric } from "./usageChartData";
 import { useProviderColors } from "./usageProviders";
 
 export interface UsageDailyChartProps {
-  readonly days: readonly string[];
-  readonly daily: readonly DailyTotals[];
+  readonly periods: readonly UsagePeriod[];
   readonly metric: UsageChartMetric;
   readonly height: number;
 }
 
-export function UsageDailyChart({ days, daily, metric, height }: UsageDailyChartProps) {
+export function UsageDailyChart({ periods, metric, height }: UsageDailyChartProps) {
   const colors = useProviderColors();
-  const chartDays = buildChartDays(days, daily, metric);
+  const chartDays = buildChartDays(periods, metric);
   const max = chartDays.reduce((peak, day) => Math.max(peak, day.total), 0);
 
   return (
