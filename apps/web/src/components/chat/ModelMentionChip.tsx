@@ -1,9 +1,10 @@
 import { useAtomValue } from "@effect/atom-react";
-import { useGT } from "gt-react";
+import { modelMentionSlugCandidates } from "@t3tools/client-runtime/composer-model-mentions";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import * as Option from "effect/Option";
 import * as Atom from "effect/reactivity/Atom";
+import { useGT } from "gt-react";
 
 import { serverEnvironment } from "~/state/server";
 import { contextChipAccentWithHueOf } from "~/themePalette";
@@ -45,7 +46,11 @@ export function ModelMentionChip(props: {
   source: string;
 }) {
   const gt = useGT();
-  const { model } = props;
+  const known = useAtomValue(modelMentionKeysAtom(props.environmentId ?? ""));
+  // Only a model the account lists by this exact slug becomes a chip.
+  const model = modelMentionSlugCandidates(props.model).find((slug) =>
+    known.has(modelMentionKey(props.instanceId, slug)),
+  );
   // Typed by anyone in a message, so it can be longer than an ID may be. It is only looked up.
   const instanceId = props.instanceId as ProviderInstanceId;
   const { account, catalogModel } = useAtomValue(
@@ -54,11 +59,13 @@ export function ModelMentionChip(props: {
       selection: { instanceId, model },
     }),
   );
-  // Only a model the account lists by this exact slug becomes a chip.
-  if (catalogModel?.slug !== model) return props.source;
+  if (!catalogModel || catalogModel.slug !== model) return props.source;
   const label = getDisplayModelName(catalogModel);
   const accent = logoAccent(account.driverKind);
-  return (
+  // A closing quote or `’s` after the model's name stays text.
+  const tail = props.model.slice(model.length);
+  const source = props.source.slice(0, props.source.length - tail.length);
+  const chip = (
     <ContextChipPopover
       kind="neutral"
       accent={accent}
@@ -72,13 +79,21 @@ export function ModelMentionChip(props: {
       }
       label={label}
       accessibleLabel={gt`Model ${{ label }}`}
-      copyMarkdown={props.source}
+      copyMarkdown={source}
     >
       <div className="space-y-1 p-2 text-sm">
         <p className="font-medium">{label}</p>
         <p className="text-muted-foreground">{catalogModel.subProvider ?? account.displayName}</p>
-        <p className="font-mono text-xs text-muted-foreground">{props.source}</p>
+        <p className="font-mono text-xs text-muted-foreground">{source}</p>
       </div>
     </ContextChipPopover>
+  );
+  return tail ? (
+    <>
+      {chip}
+      {tail}
+    </>
+  ) : (
+    chip
   );
 }

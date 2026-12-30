@@ -106,9 +106,10 @@ export const ProviderInstanceIcon = memo(function ProviderInstanceIcon(props: {
   readonly iconUrl?: string | null | undefined;
   readonly displayName: string;
   readonly accentColor?: string | undefined;
-  readonly showBadge: boolean;
   readonly badgeText?: string | undefined;
-  readonly surfaceColor?: string;
+  /** What the icon sits on; the ring around the badge matches it. */
+  readonly surfaceColor?: string | undefined;
+  readonly showBadge: boolean;
   readonly opacity?: number;
 }) {
   const theme = useTheme();
