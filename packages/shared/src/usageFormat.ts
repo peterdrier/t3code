@@ -209,14 +209,17 @@ export function enumerateDays(sinceDay: string, untilDay: string): readonly stri
 }
 
 /**
- * The six-hour parts of `days`, matching `splitDays` buckets, through the `latest` one so the rest
- * of today does not chart as zero. Empty when servers sent whole days.
+ * The six-hour parts of `days`, matching `splitDays` buckets, through the `current` one so the rest
+ * of today does not chart as zero. Empty without a part with usage, as when servers send whole days.
  */
 export function enumerateDayParts(
   days: readonly string[],
-  latest: string | undefined,
+  latestWithUsage: string | undefined,
+  current = "",
 ): readonly string[] {
-  if (latest === undefined) return [];
+  if (latestWithUsage === undefined) return [];
+  // Usage can be newer than the window of a page left open.
+  const latest = latestWithUsage > current ? latestWithUsage : current;
   return days
     .flatMap((day) => ["00", "06", "12", "18"].map((hour) => `${day}T${hour}:00`))
     .filter((part) => part <= latest);
@@ -260,8 +263,11 @@ export function usageDayPart(at: number, timeZone: string): string {
     hour: "2-digit",
     hourCycle: "h23",
   });
-  const hour = Number(format.formatToParts(at).find((part) => part.type === "hour")!.value);
-  return `${formatUsageDay(format, at)}T${String(hour - (hour % 6)).padStart(2, "0")}:00`;
+  const parts = Object.fromEntries(
+    format.formatToParts(at).map(({ type, value }) => [type, value]),
+  );
+  const hour = Number(parts.hour);
+  return `${parts.year}-${parts.month}-${parts.day}T${String(hour - (hour % 6)).padStart(2, "0")}:00`;
 }
 
 export function enumerateHourStarts(sinceTime: string, untilTime: string): readonly string[] {
@@ -432,6 +438,6 @@ export function makeWindow(
     timeZone,
     resolution,
     // Seven daily points are too few to show when the work happened.
-    ...(days === 7 ? { splitDays: true } : {}),
+    ...(days === 7 ? { splitDays: true, untilTime: usageDayPart(now.getTime(), timeZone) } : {}),
   };
 }

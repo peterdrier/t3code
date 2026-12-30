@@ -113,23 +113,22 @@ describe("mergeUsage", () => {
     expect(costs(mixed).cacheSavingsStatus).toBe("partial");
   });
 
-  it("offers parts of a day, through the current one, only when every server sent them", () => {
+  it("offers parts of a day only when every server sent them", () => {
+    const part = bucket({ hourStart: "2026-08-07T06:00" });
     const merge = (...buckets: UsageBucket[]) =>
       mergeUsage(
         buckets.map((b, index) => {
           const hostId = String(index);
-          return environment(hostId, {
-            ...summary([b], [{ provider: "claude", hostId, homePath: "/a" }]),
-            readAt: "2026-08-07T19:00:00.000Z",
-          });
+          return environment(
+            hostId,
+            summary([b], [{ provider: "claude", hostId, homePath: "/a" }]),
+          );
         }),
         USAGE_CONTRACT_VERSION,
       );
-    const part = bucket({ hourStart: "2026-08-07T06:00" });
 
     expect(merge(part, part).hourly).toMatchObject([
       { hourStart: "2026-08-07T06:00", costUsd: 20 },
-      { hourStart: "2026-08-07T18:00", costUsd: 0 },
     ]);
     const mixed = merge(part, bucket());
     expect(mixed.hourly).toEqual([]);
@@ -253,29 +252,33 @@ describe("mergeUsage", () => {
     expect(mergeUsage([partial], USAGE_CONTRACT_VERSION).costUsd).toBe(4);
   });
 
-  it("counts a day once when one server sent it whole and the other in parts", () => {
+  it("takes every part of a day from one scan of a directory", () => {
     const source = { provider: "claude" as const, hostId: "mac", homePath: "/home/theo/.claude" };
-    const whole = [bucket()];
-    const parts = ["06:00", "12:00"].map((time) =>
-      bucket({ hourStart: `2026-08-07T${time}`, costUsd: 5 }),
-    );
-    for (const [complete, incomplete] of [
-      [whole, parts],
-      [parts, whole],
-    ] as const) {
-      const newer = summary(incomplete, [source]);
+    const parts = (day: string, ...times: string[]) =>
+      times.map((time) =>
+        bucket({ day: day as UsageDay, hourStart: `${day}T${time}`, costUsd: 5 }),
+      );
+    // The partial scan missed the 06:00 copy of a message, so it counts the 12:00 one.
+    for (const complete of [[bucket({ costUsd: 5 })], parts("2026-08-07", "06:00")]) {
+      const newer = summary(
+        [...parts("2026-08-07", "12:00"), ...parts("2026-08-08", "00:00", "06:00")],
+        [source],
+      );
       const merged = mergeUsage(
         [
           environment("old", summary(complete, [source])),
           environment("new", {
             ...newer,
-            readAt: "2026-08-07T01:00:00.000Z",
+            readAt: "2026-08-08T07:00:00.000Z",
             sources: newer.sources.map((entry) => ({ ...entry, status: "partial" as const })),
           }),
         ],
         USAGE_CONTRACT_VERSION,
       );
-      expect(merged.costUsd).toBe(10);
+      expect(merged.daily.map(({ day, costUsd }) => [day, costUsd])).toEqual([
+        ["2026-08-07", 5],
+        ["2026-08-08", 10],
+      ]);
     }
   });
 

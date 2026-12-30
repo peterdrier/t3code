@@ -79,7 +79,7 @@ export function usageChartPoints(window: UsageSummaryInput, merged: MergedUsage)
   const isHourly = window.resolution === "hour";
   const parts = isHourly
     ? enumerateHourStarts(window.sinceTime ?? "", window.untilTime ?? "")
-    : enumerateDayParts(days, merged.hourly.at(-1)?.hourStart);
+    : enumerateDayParts(days, merged.hourly.at(-1)?.hourStart, window.untilTime);
   if (!isHourly && parts.length === 0) {
     return { periods: days, totals: merged.daily, splitDays: false };
   }

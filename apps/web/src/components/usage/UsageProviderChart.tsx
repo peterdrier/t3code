@@ -435,7 +435,8 @@ export function UsageProviderChart({
   const gt = useGT();
   const locale = useLocale();
   const m = useMessages();
-  const dayParts = resolution === "day" ? enumerateDayParts(days, hourly.at(-1)?.hourStart) : [];
+  const dayParts =
+    resolution === "day" ? enumerateDayParts(days, hourly.at(-1)?.hourStart, referenceTime) : [];
   const splitDays = dayParts.length > 0;
   const periods = resolution === "hour" ? hours : splitDays ? dayParts : days;
   const totals: readonly (DailyTotals | HourlyTotals)[] =

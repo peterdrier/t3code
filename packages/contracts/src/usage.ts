@@ -154,6 +154,7 @@ export const UsageSummaryInput = Schema.Struct({
   /** Splits days into six-hour buckets. Older servers ignore this and answer in whole days. */
   splitDays: Schema.optional(Schema.Boolean),
   sinceTime: Schema.optional(TrimmedNonEmptyString),
+  /** With `splitDays`, only the part the client's chart runs through; servers ignore it. */
   untilTime: Schema.optional(TrimmedNonEmptyString),
   awaitRefresh: Schema.optional(Schema.Boolean),
   /** Accept an immediate answer from the last scan; its sources are marked refreshing. */

@@ -78,7 +78,23 @@ function makeDayFormatter(
     for (let s = Math.ceil(start / slotMs); (s + 1) * slotMs <= end; s++) days.set(s, label);
     return label;
   };
-  const toDay = (timestampMs: number) => {
+  if (splitDays) {
+    const zone = format.resolvedOptions().timeZone;
+    const parts = new Map<number, string | null>();
+    return (timestampMs) => {
+      if (!(Math.abs(timestampMs) <= MAX_DATE_MS)) return null;
+      const slot = Math.floor(timestampMs / QUARTER_HOUR_MS);
+      let part = parts.get(slot);
+      if (part === undefined) {
+        const first = usageDayPart(slot * QUARTER_HOUR_MS, zone);
+        const last = usageDayPart(Math.min(MAX_DATE_MS, (slot + 1) * QUARTER_HOUR_MS - 1), zone);
+        part = first === last ? first : null;
+        parts.set(slot, part);
+      }
+      return part ?? usageDayPart(timestampMs, zone);
+    };
+  }
+  return (timestampMs) => {
     if (!Number.isFinite(timestampMs) || Math.abs(timestampMs) > MAX_DATE_MS) {
       return null;
     }
@@ -94,22 +110,6 @@ function makeDayFormatter(
       days.set(slot, day);
     }
     return day ?? formatUsageDay(format, timestampMs);
-  };
-  if (!splitDays) return toDay;
-
-  const zone = format.resolvedOptions().timeZone;
-  const parts = new Map<number, string | null>();
-  return (timestampMs) => {
-    if (toDay(timestampMs) === null) return null;
-    const slot = Math.floor(timestampMs / QUARTER_HOUR_MS);
-    let part = parts.get(slot);
-    if (part === undefined) {
-      const first = usageDayPart(slot * QUARTER_HOUR_MS, zone);
-      const last = usageDayPart(Math.min(MAX_DATE_MS, (slot + 1) * QUARTER_HOUR_MS - 1), zone);
-      part = first === last ? first : null;
-      parts.set(slot, part);
-    }
-    return part ?? usageDayPart(timestampMs, zone);
   };
 }
 
