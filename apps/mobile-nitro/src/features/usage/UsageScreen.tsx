@@ -2,12 +2,10 @@ import { useAtomValue } from "@effect/atom-react";
 import { toggleUsageProvider } from "@t3tools/client-runtime/state/usage";
 import { usageProgress } from "@t3tools/client-runtime/state/usage-progress";
 import type { UsageAccessPrompt } from "@t3tools/client-runtime/state/usage-access";
+import { usageChartPoints } from "@t3tools/client-runtime/state/usage-selection";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { UsageProviderKind } from "@t3tools/contracts/usage";
 import {
-  enumerateDays,
-  enumerateDayParts,
-  enumerateHourStarts,
   formatCount,
   formatDayPartShort,
   formatHourShort,
@@ -199,25 +197,6 @@ export function UsageScreen() {
       setRefreshingUsage(false);
     });
   };
-
-  const days = window === null ? [] : enumerateDays(window.sinceDay, window.untilDay);
-  const dayParts = enumerateDayParts(days, merged.hourly.at(-1)?.hourStart);
-  const splitDays = !isPast24Hours && dayParts.length > 0;
-  const chartDays =
-    isPast24Hours && window?.sinceTime !== undefined && window.untilTime !== undefined
-      ? enumerateHourStarts(window.sinceTime, window.untilTime)
-      : splitDays
-        ? dayParts
-        : days;
-  const chartTotals: readonly DailyTotals[] =
-    isPast24Hours || splitDays
-      ? merged.hourly.map((hour) => ({
-          day: hour.hourStart,
-          costUsd: hour.costUsd,
-          totalTokens: hour.totalTokens,
-          byProvider: hour.byProvider,
-        }))
-      : merged.daily;
 
   const showEnvironmentFilter = environments.length > 1 || selectedEnvironmentIds !== null;
   const selectEnvironment = (id: EnvironmentId | null) =>
@@ -428,13 +407,14 @@ export function UsageScreen() {
       const dim = (node: ReactNode) => (
         <View style={{ opacity: progress.dimmed ? 0.5 : 1 }}>{node}</View>
       );
+      const { periods, totals } = usageChartPoints(window, merged);
       add(
         "chart",
         dim(
           <ChartCard
             merged={merged}
-            days={chartDays}
-            daily={chartTotals}
+            days={periods}
+            daily={totals}
             metric={metric}
             isPast24Hours={isPast24Hours}
             sinceDay={window.sinceDay}

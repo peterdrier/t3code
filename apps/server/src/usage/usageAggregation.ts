@@ -10,7 +10,7 @@ import type {
 } from "@t3tools/contracts/usage";
 
 import { EMPTY_TOTALS, type UsageRecord } from "@t3tools/provider-core/server/usage";
-import { formatUsageDay } from "@t3tools/shared/usageFormat";
+import { formatUsageDay, usageDayPart } from "@t3tools/shared/usageFormat";
 import { lookupRate, priceUsageWithCacheSavings, type RateTable } from "./usagePricing.ts";
 
 function makeDayFormatter(
@@ -97,23 +97,19 @@ function makeDayFormatter(
   };
   if (!splitDays) return toDay;
 
-  const hourFormat = new Intl.DateTimeFormat("en-CA", {
-    timeZone: format.resolvedOptions().timeZone,
-    hour: "numeric",
-    hourCycle: "h23",
-  });
-  const partStarts = new Map<number, string>();
+  const zone = format.resolvedOptions().timeZone;
+  const parts = new Map<number, string | null>();
   return (timestampMs) => {
-    const day = toDay(timestampMs);
-    if (day === null) return null;
+    if (toDay(timestampMs) === null) return null;
     const slot = Math.floor(timestampMs / QUARTER_HOUR_MS);
-    let partStart = partStarts.get(slot);
-    if (partStart === undefined) {
-      const hour = Number(hourFormat.format(timestampMs));
-      partStart = `${String(hour - (hour % 6)).padStart(2, "0")}:00`;
-      partStarts.set(slot, partStart);
+    let part = parts.get(slot);
+    if (part === undefined) {
+      const first = usageDayPart(slot * QUARTER_HOUR_MS, zone);
+      const last = usageDayPart(Math.min(MAX_DATE_MS, (slot + 1) * QUARTER_HOUR_MS - 1), zone);
+      part = first === last ? first : null;
+      parts.set(slot, part);
     }
-    return `${day}T${partStart}`;
+    return part ?? usageDayPart(timestampMs, zone);
   };
 }
 

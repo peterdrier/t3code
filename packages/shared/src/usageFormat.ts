@@ -209,18 +209,17 @@ export function enumerateDays(sinceDay: string, untilDay: string): readonly stri
 }
 
 /**
- * The six-hour parts of `days`, matching `splitDays` buckets, through today's `latest` one with
- * usage so the rest of today does not chart as zero. Empty when servers sent whole days.
+ * The six-hour parts of `days`, matching `splitDays` buckets, through the `latest` one so the rest
+ * of today does not chart as zero. Empty when servers sent whole days.
  */
 export function enumerateDayParts(
   days: readonly string[],
   latest: string | undefined,
 ): readonly string[] {
   if (latest === undefined) return [];
-  const today = `${days.at(-1)}T00:00`;
   return days
     .flatMap((day) => ["00", "06", "12", "18"].map((hour) => `${day}T${hour}:00`))
-    .filter((part) => part <= today || part <= latest);
+    .filter((part) => part <= latest);
 }
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -249,6 +248,20 @@ export function formatUsageDay(formatter: Intl.DateTimeFormat, at: Date | number
   const month = parts.find((part) => part.type === "month")!.value;
   const day = parts.find((part) => part.type === "day")!.value;
   return `${year}-${month}-${day}`;
+}
+
+/** The start of the six-hour part `at` falls in, named as in `splitDays` buckets. */
+export function usageDayPart(at: number, timeZone: string): string {
+  const format = dateTimeFormatter("en-CA", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    hourCycle: "h23",
+  });
+  const hour = Number(format.formatToParts(at).find((part) => part.type === "hour")!.value);
+  return `${formatUsageDay(format, at)}T${String(hour - (hour % 6)).padStart(2, "0")}:00`;
 }
 
 export function enumerateHourStarts(sinceTime: string, untilTime: string): readonly string[] {

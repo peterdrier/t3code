@@ -20,9 +20,6 @@ import {
   type MergedUsage,
 } from "@t3tools/shared/usageMerge";
 import {
-  enumerateDays,
-  enumerateDayParts,
-  enumerateHourStarts,
   formatCount,
   formatPercent,
   formatTokens,
@@ -66,6 +63,7 @@ import { useWrappedUnopened } from "../../state/wrapped-notice";
 import { SettingsSection } from "../settings/components/SettingsSection";
 import { usageAxisDayLabel, usageAxisHourLabel } from "./usageAxisLabels";
 import type { UsageAccessPrompt } from "@t3tools/client-runtime/state/usage-access";
+import { usageChartPoints } from "@t3tools/client-runtime/state/usage-selection";
 import { UsageAccessCard } from "./UsageAccessCard";
 import { UsageDailyChart } from "./UsageDailyChart";
 import { toggleUsageEnvironment } from "./usageEnvironmentSelection";
@@ -200,24 +198,7 @@ function UsageScreen(props: {
     })),
   );
 
-  const days = enumerateDays(window.sinceDay, window.untilDay);
-  const dayParts = enumerateDayParts(days, merged.hourly.at(-1)?.hourStart);
-  const splitDays = !isPast24Hours && dayParts.length > 0;
-  const chartDays =
-    isPast24Hours && window.sinceTime !== undefined && window.untilTime !== undefined
-      ? enumerateHourStarts(window.sinceTime, window.untilTime)
-      : splitDays
-        ? dayParts
-        : days;
-  const chartTotals: readonly DailyTotals[] =
-    isPast24Hours || splitDays
-      ? merged.hourly.map((hour) => ({
-          day: hour.hourStart,
-          costUsd: hour.costUsd,
-          totalTokens: hour.totalTokens,
-          byProvider: hour.byProvider,
-        }))
-      : merged.daily;
+  const { periods, totals, splitDays } = usageChartPoints(window, merged);
 
   const [refreshingUsage, setRefreshingUsage] = useState(false);
   const refreshingRef = useRef(false);
@@ -258,8 +239,8 @@ function UsageScreen(props: {
 
   const chart = {
     merged,
-    days: chartDays,
-    daily: chartTotals,
+    days: periods,
+    daily: totals,
     metric,
     sinceDay: window.sinceDay,
     untilDay: window.untilDay,

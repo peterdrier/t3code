@@ -9,6 +9,8 @@ import {
   type UsageTokenTotals,
 } from "@t3tools/contracts/usage";
 
+import { usageDayPart } from "./usageFormat.ts";
+
 export interface EnvironmentUsage {
   readonly environmentId: EnvironmentId;
   readonly label: string;
@@ -197,8 +199,20 @@ function bucketsForSource(summary: UsageSummary, source: UsageSource): readonly 
   );
 }
 
-function bucketKey(bucket: UsageBucket): string {
-  return JSON.stringify([bucket.day, bucket.hourStart ?? null, bucket.provider, bucket.model]);
+function bucketKey(bucket: UsageBucket, period = bucket.hourStart ?? "day"): string {
+  return JSON.stringify([bucket.day, period, bucket.provider, bucket.model]);
+}
+
+// A whole day and any part of it overlap, though a server only ever sends one or the other.
+function markSeen(seen: Set<string>, bucket: UsageBucket): void {
+  seen.add(bucketKey(bucket)).add(bucketKey(bucket, "part"));
+}
+
+function wasSeen(seen: ReadonlySet<string>, bucket: UsageBucket): boolean {
+  return (
+    seen.has(bucketKey(bucket)) ||
+    seen.has(bucketKey(bucket, bucket.hourStart === undefined ? "part" : "day"))
+  );
 }
 
 function claimSources(
@@ -257,16 +271,18 @@ function claimSources(
       }
       let seen = seenBucketKeysByFingerprint.get(key);
       if (seen === undefined) {
-        seen = new Set(bucketsForSource(owner.environment.summary, owner.source).map(bucketKey));
+        seen = new Set();
+        for (const bucket of bucketsForSource(owner.environment.summary, owner.source)) {
+          markSeen(seen, bucket);
+        }
         seenBucketKeysByFingerprint.set(key, seen);
       }
       const supplemental =
         supplementalBucketsByEnvironment.get(environment.environmentId) ?? new Set<UsageBucket>();
       let added = false;
       for (const bucket of bucketsForSource(environment.summary, source)) {
-        const cell = bucketKey(bucket);
-        if (seen.has(cell)) continue;
-        seen.add(cell);
+        if (wasSeen(seen, bucket)) continue;
+        markSeen(seen, bucket);
         supplemental.add(bucket);
         added = true;
       }
@@ -704,6 +720,21 @@ export function mergeUsage(
   const hourly: HourlyTotals[] = hasWholeDays
     ? []
     : [...hourlyAccumulator.values()].sort((a, b) => a.hourStart.localeCompare(b.hourStart));
+  const latest = hourly.at(-1);
+  // Parts of days run through the one being read, whether or not it has usage yet.
+  if (latest !== undefined && !latest.hourStart.endsWith("Z")) {
+    const readAt = Math.max(...current.map(({ summary }) => Date.parse(summary.readAt) || 0));
+    const hourStart = usageDayPart(readAt, current[0]!.summary.timeZone);
+    if (hourStart > latest.hourStart) {
+      hourly.push({
+        day: hourStart.slice(0, 10),
+        hourStart,
+        costUsd: 0,
+        totalTokens: 0,
+        byProvider: new Map(),
+      });
+    }
+  }
 
   return {
     costUsd,
