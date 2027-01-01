@@ -1,5 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import type { ModelLabelTarget } from "@t3tools/client-runtime/model-label";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import {
   resolveSubagentWorkspace,
@@ -20,6 +21,7 @@ import { Text, View } from "nitro-ui-renderer";
 
 import { useFormattingLocale, useMessages } from "../../i18n/messages.ts";
 import { useElapsedClock } from "../../lib/useSecondClock.ts";
+import { serverEnvironment } from "../../state/server.ts";
 import { environmentThreadShells, projectAtomOrNone } from "../../state/threads.ts";
 import { TABULAR_FONT } from "../../ui/fonts.ts";
 import { Icon } from "../../ui/Icon.tsx";
@@ -52,6 +54,8 @@ const HALO_LAYOUT = {
 
 export function toneColor(theme: Theme, tone: SubagentRowTone): string {
   switch (tone) {
+    case "needsYou":
+      return theme.warningForeground;
     case "working":
       return theme.working;
     case "completed":
@@ -156,6 +160,8 @@ export interface HoistedSubagentMetadataContext {
   readonly parentShell: OrchestrationV2ThreadShell | null;
   readonly childShell: OrchestrationV2ThreadShell | null;
   readonly projectsById: ReadonlyMap<ProjectId, OrchestrationProjectShell>;
+  /** The screen names the model once, for all its rows. The segments then bring their separator. */
+  readonly modelNamedOnce?: boolean;
 }
 
 /** Provider, model and workspace, as segments of a metadata line the caller lays out. */
@@ -175,6 +181,7 @@ export function SubagentMetadataSegments(props: {
     childProject: hoisted.childShell
       ? (hoisted.projectsById.get(hoisted.childShell.projectId) ?? null)
       : null,
+    modelNamedOnce: hoisted.modelNamedOnce === true,
   };
   return <ResolvedSubagentMetadataSegments {...props} {...shells} />;
 }
@@ -207,6 +214,16 @@ function SubscribedSubagentMetadataSegments(props: {
   );
 }
 
+function EffortSegment(target: ModelLabelTarget) {
+  const { effort } = useAtomValue(serverEnvironment.modelLabelAtom(target));
+  return effort ? (
+    <>
+      <MetaSeparator />
+      <MetaText shrink>{effort}</MetaText>
+    </>
+  ) : null;
+}
+
 function ResolvedSubagentMetadataSegments(props: {
   readonly environmentId: EnvironmentId;
   readonly subagent: MetaSubagent;
@@ -214,15 +231,17 @@ function ResolvedSubagentMetadataSegments(props: {
   readonly child: OrchestrationV2ThreadShell | undefined;
   readonly parentProject: OrchestrationProjectShell | null;
   readonly childProject: OrchestrationProjectShell | null;
+  readonly modelNamedOnce?: boolean;
 }) {
   const { parent, child, parentProject, childProject } = props;
   const theme = useTheme();
   const m = useMessages();
   const threads = { parentThread: parent, childThread: child, parentProject, childProject };
+  const target = subagentModelLabelTarget(props.environmentId, props.subagent, threads);
   const branchLabel = m(msg({ context: "field label" })`Branch`);
   return (
     <>
-      <ModelLabel {...subagentModelLabelTarget(props.environmentId, props.subagent, threads)} />
+      {props.modelNamedOnce ? <EffortSegment {...target} /> : <ModelLabel {...target} />}
       {resolveSubagentWorkspace(threads, m).map(({ label, value }) => (
         <View key={label} layout={SEGMENT_LAYOUT}>
           <MetaSeparator />

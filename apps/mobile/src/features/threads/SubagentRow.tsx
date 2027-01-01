@@ -1,4 +1,6 @@
+import { useAtomValue } from "@effect/atom-react";
 import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
+import type { ModelLabelTarget } from "@t3tools/client-runtime/model-label";
 import {
   resolveSubagentWorkspace,
   subagentModelLabelTarget,
@@ -18,6 +20,7 @@ import { SymbolView } from "../../components/ui/AppSymbol";
 import { ModelLabel } from "../../components/ModelLabel";
 import { cn } from "../../lib/cn";
 import { useProject, useQuietThreadShell } from "../../state/entities";
+import { serverEnvironment } from "../../state/server";
 import { SUBAGENT_TONE_TEXT_CLASS, SubagentStatusDot } from "./SubagentStatusDot";
 import { resolveSubagentRowPresentation } from "./threadAgentsPresentation";
 
@@ -126,6 +129,8 @@ export interface HoistedSubagentMetadataContext {
   readonly parentShell: OrchestrationV2ThreadShell | null;
   readonly childShell: OrchestrationV2ThreadShell | null;
   readonly projectsById: ReadonlyMap<ProjectId, OrchestrationProjectShell>;
+  /** The screen names the model once, for all its rows. The segments then bring their separator. */
+  readonly modelNamedOnce?: boolean;
 }
 
 /** Provider, model and workspace, as segments of a metadata line the caller lays out. */
@@ -145,6 +150,7 @@ export function SubagentMetadataSegments(props: {
     childProject: hoisted.childShell
       ? (hoisted.projectsById.get(hoisted.childShell.projectId) ?? null)
       : null,
+    modelNamedOnce: hoisted.modelNamedOnce === true,
   };
   return <ResolvedSubagentMetadataSegments {...props} {...shells} />;
 }
@@ -173,6 +179,18 @@ function SubscribedSubagentMetadataSegments(props: {
   );
 }
 
+function EffortSegment(target: ModelLabelTarget) {
+  const { effort } = useAtomValue(serverEnvironment.modelLabelAtom(target));
+  return effort ? (
+    <>
+      <Text className="text-xs text-foreground-muted">·</Text>
+      <Text className="min-w-0 shrink text-xs text-foreground-muted" numberOfLines={1}>
+        {effort}
+      </Text>
+    </>
+  ) : null;
+}
+
 function ResolvedSubagentMetadataSegments(props: {
   readonly environmentId: EnvironmentId;
   readonly subagent: SubagentRowSubagent;
@@ -180,14 +198,16 @@ function ResolvedSubagentMetadataSegments(props: {
   readonly child: OrchestrationV2ThreadShell | undefined;
   readonly parentProject: OrchestrationProjectShell | null;
   readonly childProject: OrchestrationProjectShell | null;
+  readonly modelNamedOnce?: boolean;
 }) {
   const { parent, child, parentProject, childProject } = props;
   const messages = useMessages();
   const threads = { parentThread: parent, childThread: child, parentProject, childProject };
+  const target = subagentModelLabelTarget(props.environmentId, props.subagent, threads);
   const branchLabel = messages(msg({ context: "field label" })`Branch`);
   return (
     <>
-      <ModelLabel {...subagentModelLabelTarget(props.environmentId, props.subagent, threads)} />
+      {props.modelNamedOnce ? <EffortSegment {...target} /> : <ModelLabel {...target} />}
       {resolveSubagentWorkspace(threads, messages).map(({ label, value }) => (
         // Preserve the label against flattening without making it a separate accessibility stop.
         <View
