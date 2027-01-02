@@ -76,7 +76,11 @@ import {
   useExcludedSubagentIds,
   useThreadHasSubagents,
 } from "../../state/entities";
-import { useEnvironmentConnected, useEnvironmentLabel } from "../../state/environments";
+import {
+  useEnvironmentConnected,
+  useEnvironmentLabel,
+  useEnvironmentsWithInstanceBadge,
+} from "../../state/environments";
 import { threadEnvironment } from "../../state/threads";
 import { orchestrationEnvironment, threadTitlesRead } from "../../state/orchestration";
 import { useAtomCommand } from "../../state/use-atom-command";
@@ -323,6 +327,7 @@ function RemoteSubagentRow(props: {
   readonly agent: RemoteSubagent;
   /** The thread that delegated the task; its environment holds the link and its panel shows the read. */
   readonly parentRef: ScopedThreadRef;
+  readonly anyInstanceBadge: boolean;
 }) {
   const gt = useGT();
   const m = useMessages();
@@ -369,6 +374,7 @@ function RemoteSubagentRow(props: {
           <ThreadRelationshipIcon
             environmentId={props.parentRef.environmentId}
             subagent={props.agent}
+            anyInstanceBadge={props.anyInstanceBadge}
             status={status}
           />
           <span className="min-w-0 flex-1">
@@ -424,6 +430,7 @@ function DelegatedFromRow(props: {
   readonly childRef: ScopedThreadRef;
   readonly delegatedFrom: OrchestrationV2DelegatedFrom;
   readonly fallbackLabel: string | undefined;
+  readonly anyInstanceBadge: boolean;
 }) {
   const gt = useGT();
   const navigate = useNavigate();
@@ -494,6 +501,7 @@ function DelegatedFromRow(props: {
         >
           <ThreadRelationshipIcon
             environmentId={props.childRef.environmentId}
+            anyInstanceBadge={props.anyInstanceBadge}
             fallbackIcon={CornerLeftUpIcon}
             status={null}
           />
@@ -539,6 +547,7 @@ export const ThreadRelationshipsPanel = memo(function ThreadRelationshipsPanel(p
   const m = useMessages();
   const ref = scopeThreadRef(props.environmentId, props.threadId);
   const projection = useThreadOutline(ref)?.projection ?? null;
+  const badgedEnvironments = useEnvironmentsWithInstanceBadge();
   const relationshipShells = useThreadRelationshipShells(ref);
   const threadHasSubagents = useThreadHasSubagents(ref);
   const excludedChildIds = useExcludedSubagentIds(ref);
@@ -766,6 +775,11 @@ export const ThreadRelationshipsPanel = memo(function ThreadRelationshipsPanel(p
       remoteByChild.set(key, remote);
     }
   }
+  // Local and remote rows share one list, so a tag on either moves every status dot.
+  const anyInstanceBadge = [
+    ref,
+    ...[...remoteByChild.values()].map(({ remoteChild }) => remoteChild),
+  ].some(({ environmentId }) => badgedEnvironments.has(environmentId));
   const { remoteActive = [], remotePrevious = [] } = Arr.groupBy(
     [...remoteByChild.values()].map((remote) => ({ remote })),
     ({ remote }) => (isFinishedAgentStatus(remote.status) ? "remotePrevious" : "remoteActive"),
@@ -1026,6 +1040,7 @@ export const ThreadRelationshipsPanel = memo(function ThreadRelationshipsPanel(p
               ? { providerInstanceId, driver: agent?.driver }
               : undefined
           }
+          anyInstanceBadge={anyInstanceBadge}
           fallbackIcon={RelationshipIcon}
           status={rowStatus}
         />
@@ -1088,6 +1103,7 @@ export const ThreadRelationshipsPanel = memo(function ThreadRelationshipsPanel(p
           group={workflowGroup}
           providerInstanceId={agent.providerInstanceId}
           driver={agent.driver}
+          anyInstanceBadge={anyInstanceBadge}
           onOpenThread={(memberThreadId, intent) =>
             openSideThreadRow(memberThreadId as ThreadId, intent)
           }
@@ -1271,6 +1287,7 @@ export const ThreadRelationshipsPanel = memo(function ThreadRelationshipsPanel(p
                 childRef={ref}
                 delegatedFrom={delegatedFrom}
                 fallbackLabel={currentThread?.linkOrigin?.label}
+                anyInstanceBadge={anyInstanceBadge}
               />
             </ThreadLineageRowList>
           )}
@@ -1287,7 +1304,12 @@ export const ThreadRelationshipsPanel = memo(function ThreadRelationshipsPanel(p
               {(visibleRows) =>
                 visibleRows.map((row) =>
                   "remote" in row ? (
-                    <RemoteSubagentRow key={row.remote.id} agent={row.remote} parentRef={ref} />
+                    <RemoteSubagentRow
+                      key={row.remote.id}
+                      agent={row.remote}
+                      parentRef={ref}
+                      anyInstanceBadge={anyInstanceBadge}
+                    />
                   ) : (
                     renderRelationshipRow(row)
                   ),

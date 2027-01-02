@@ -66,12 +66,14 @@ function WorkflowMemberRow({
   environmentId,
   member,
   providerInstanceId,
+  anyInstanceBadge,
   driver,
   onOpen,
 }: {
   environmentId: EnvironmentId;
   member: RuntimeSubagent;
   providerInstanceId: ProviderInstanceId;
+  anyInstanceBadge: boolean;
   driver: ProviderDriverKind | undefined;
   onOpen: (threadId: string, intent: SideThreadOpenIntent) => void;
 }) {
@@ -96,6 +98,7 @@ function WorkflowMemberRow({
           <ThreadRelationshipIcon
             environmentId={environmentId}
             subagent={{ providerInstanceId, driver }}
+            anyInstanceBadge={anyInstanceBadge}
             status={member.status}
           />
           <span className="min-w-0 flex-1 truncate text-left" dir={textDirection(member.title)}>
@@ -133,6 +136,7 @@ export function ThreadLineageWorkflowRow({
   group,
   header,
   providerInstanceId,
+  anyInstanceBadge,
   driver,
   onOpenThread,
   onStop,
@@ -143,6 +147,7 @@ export function ThreadLineageWorkflowRow({
   readonly group: SubagentWorkflowGroup;
   readonly header: ReactNode;
   readonly providerInstanceId: ProviderInstanceId;
+  readonly anyInstanceBadge: boolean;
   readonly driver: ProviderDriverKind | undefined;
   readonly onOpenThread: (threadId: string, intent: SideThreadOpenIntent) => void;
   readonly onStop?: (() => void) | undefined;
@@ -255,6 +260,7 @@ export function ThreadLineageWorkflowRow({
                         key={member.id}
                         member={member}
                         providerInstanceId={providerInstanceId}
+                        anyInstanceBadge={anyInstanceBadge}
                         driver={driver}
                         onOpen={onOpenThread}
                       />
@@ -270,6 +276,7 @@ export function ThreadLineageWorkflowRow({
               key={member.id}
               member={member}
               providerInstanceId={providerInstanceId}
+              anyInstanceBadge={anyInstanceBadge}
               driver={driver}
               onOpen={onOpenThread}
             />

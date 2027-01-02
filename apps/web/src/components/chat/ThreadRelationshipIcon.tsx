@@ -54,12 +54,15 @@ export function threadRelationshipStatusLabel(
 export function ThreadRelationshipIcon({
   environmentId,
   subagent,
+  anyInstanceBadge,
   status,
   fallbackIcon: FallbackIcon = BotIcon,
 }: {
   environmentId: EnvironmentId;
   /** Its account's logo takes the place of the fallback icon. */
   subagent?: Parameters<typeof subagentModelLabelTarget>[1] | undefined;
+  /** Whether any row in the same list may draw a badge, when `environmentId` alone can't tell. */
+  anyInstanceBadge?: boolean;
   status: string | null;
   fallbackIcon?: LucideIcon;
 }) {
@@ -83,7 +86,7 @@ export function ThreadRelationshipIcon({
       <span
         className={cn(
           "absolute left-3 size-2 rounded-full border-2 border-card",
-          hasBadges || account?.showBadge ? "-top-1" : "-bottom-1",
+          hasBadges || anyInstanceBadge || account?.showBadge ? "-top-1" : "-bottom-1",
           status === "running" ||
             status === "in_progress" ||
             status === "pending" ||
