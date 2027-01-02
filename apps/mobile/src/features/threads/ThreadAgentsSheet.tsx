@@ -58,7 +58,8 @@ import {
   resolveThreadPrBadgeAction,
 } from "../../state/thread-pr-presentation";
 import { NativeScrollView } from "../../native/NativeScrollViewMarker";
-import { useEnvironmentServerConfig, useProjects, useQuietThreadShell } from "../../state/entities";
+import { useProjects, useQuietThreadShell } from "../../state/entities";
+import { environmentServerConfigsAtom } from "../../state/server";
 import { appAtomRegistry } from "../../state/atom-registry";
 import {
   captainRequestsAtom,
@@ -315,7 +316,7 @@ export function ThreadAgentsSheet(props: ThreadAgentsSheetProps) {
   const parent = useQuietThreadShell(target);
   const parentShell = parent?.source ?? null;
   const captain = parent?.captain ? parent : null;
-  const serverConfig = useEnvironmentServerConfig(target.environmentId);
+  const serverConfigs = useAtomValue(environmentServerConfigsAtom);
   const allProjects = useProjects();
 
   const projectsById = new Map<ProjectId, OrchestrationProjectShell>();
@@ -410,8 +411,9 @@ export function ThreadAgentsSheet(props: ThreadAgentsSheetProps) {
   const sharedModel = captain
     ? sharedCaptainModel(
         overview.rows.map((row) =>
-          captainThreadModel(row, (remote) =>
-            remote === undefined ? serverConfig?.providers : undefined,
+          captainThreadModel(
+            row,
+            (remote) => serverConfigs.get(remote ?? target.environmentId)?.providers,
           ),
         ),
       )

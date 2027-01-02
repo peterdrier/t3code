@@ -1,6 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { subagentModelLabelTarget } from "@t3tools/client-runtime/state/subagent-display";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
 import { mSource, msg } from "gt-react";
 import { BotIcon, type LucideIcon } from "lucide-react";
 import type { MessageResolver } from "../../i18n/messages";
@@ -53,12 +53,14 @@ export function threadRelationshipStatusLabel(
 
 export function ThreadRelationshipIcon({
   environmentId,
+  projectId,
   subagent,
   anyInstanceBadge,
   status,
   fallbackIcon: FallbackIcon = BotIcon,
 }: {
   environmentId: EnvironmentId;
+  projectId?: ProjectId | undefined;
   /** Its account's logo takes the place of the fallback icon. */
   subagent?: Parameters<typeof subagentModelLabelTarget>[1] | undefined;
   /** Whether any row in the same list may draw a badge, when `environmentId` alone can't tell. */
@@ -68,7 +70,7 @@ export function ThreadRelationshipIcon({
 }) {
   const iconClassName = "size-4 shrink-0 text-muted-foreground";
   const account = useModelLabel(
-    subagent && subagentModelLabelTarget(environmentId, subagent),
+    subagent && { ...subagentModelLabelTarget(environmentId, subagent), projectId },
   )?.account;
   const hasBadges = useAtomValue(serverEnvironment.hasAccountBadgesAtom(environmentId));
   return (

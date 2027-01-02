@@ -46,10 +46,11 @@ export function ModelMentionChip(props: {
   source: string;
 }) {
   const gt = useGT();
-  const known = useAtomValue(modelMentionKeysAtom(props.environmentId ?? ""));
   // Only a model the account lists by this exact slug becomes a chip.
-  const model = modelMentionSlugCandidates(props.model).find((slug) =>
-    known.has(modelMentionKey(props.instanceId, slug)),
+  const model = useAtomValue(modelMentionKeysAtom(props.environmentId ?? ""), (known) =>
+    modelMentionSlugCandidates(props.model).find((slug) =>
+      known.has(modelMentionKey(props.instanceId, slug)),
+    ),
   );
   // Typed by anyone in a message, so it can be longer than an ID may be. It is only looked up.
   const instanceId = props.instanceId as ProviderInstanceId;

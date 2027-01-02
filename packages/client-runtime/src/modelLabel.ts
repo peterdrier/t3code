@@ -1,4 +1,4 @@
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
 import { PROVIDER_DISPLAY_NAMES } from "@t3tools/contracts/model";
 import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import type { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
@@ -120,6 +120,8 @@ export interface ModelLabelTarget {
   readonly reportedSelection?: ModelSelection | null | undefined;
   /** A project's own provider config can add models only its folder lists. */
   readonly cwd?: string | null | undefined;
+  /** A project can turn accounts off, which leaves fewer for a badge to tell apart. */
+  readonly projectId?: ProjectId | undefined;
   /** Draws the logo when the environment no longer has the account. */
   readonly driver?: ProviderDriverKind | undefined;
 }
@@ -127,29 +129,33 @@ export interface ModelLabelTarget {
 export function createModelLabelAtoms(
   configValueAtom: (environmentId: EnvironmentId | null) => Atom.Atom<ServerConfig | null>,
 ) {
-  const accountsAtom = Atom.family((environmentId: EnvironmentId | null) =>
-    Atom.make((get) => {
-      const providers = resolveBadgedServerProviders(get(configValueAtom(environmentId)));
-      return new Map(
-        providers.map((provider) => {
-          const { driverKind, displayName, accentColor, iconUrl, showBadge, initials } = provider;
-          const account: ModelLabelAccount = {
-            driverKind,
-            displayName,
-            accentColor,
-            acpRegistryIconUrl: iconUrl,
-            showBadge,
-            badgeText: initials,
-          };
-          return [provider.instanceId, { provider, account }];
-        }),
-      );
-    }).pipe(Atom.withLabel(`model-label-accounts:${environmentId}`)),
+  const accountsAtom = Atom.family(
+    ({ environmentId, projectId }: Pick<ModelLabelTarget, "environmentId" | "projectId">) =>
+      Atom.make((get) => {
+        const providers = resolveBadgedServerProviders(
+          get(configValueAtom(environmentId)),
+          projectId,
+        );
+        return new Map(
+          providers.map((provider) => {
+            const { driverKind, displayName, accentColor, iconUrl, showBadge, initials } = provider;
+            const account: ModelLabelAccount = {
+              driverKind,
+              displayName,
+              accentColor,
+              acpRegistryIconUrl: iconUrl,
+              showBadge,
+              badgeText: initials,
+            };
+            return [provider.instanceId, { provider, account }];
+          }),
+        );
+      }).pipe(Atom.withLabel(`model-label-accounts:${environmentId}`)),
   );
   /** Status dots move off the badges' corner in every row at once, so a list keeps them aligned. */
   const hasAccountBadgesAtom = Atom.family((environmentId: EnvironmentId) =>
     Atom.make((get) =>
-      [...get(accountsAtom(environmentId)).values()].some(({ account }) => account.showBadge),
+      [...get(accountsAtom({ environmentId })).values()].some(({ account }) => account.showBadge),
     ).pipe(Atom.withLabel(`model-label-badges:${environmentId}`)),
   );
   /**
@@ -159,8 +165,8 @@ export function createModelLabelAtoms(
    */
   const modelLabelAtom = Atom.family((target: ModelLabelTarget) =>
     Atom.make((get) => {
-      const { selection } = target;
-      const known = get(accountsAtom(target.environmentId)).get(selection.instanceId);
+      const { environmentId, projectId, selection } = target;
+      const known = get(accountsAtom({ environmentId, projectId })).get(selection.instanceId);
       const provider = known && resolveProvidersForCwd([known.provider], target.cwd)[0];
       // A driver's default account has the driver's own ID.
       const driverKind = target.driver ?? (selection.instanceId as string as ProviderDriverKind);

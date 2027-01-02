@@ -3,6 +3,7 @@ import {
   composerShortcutEmpty,
 } from "@t3tools/client-runtime/composer-shortcut-context";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
+import { resolveModelLabel } from "@t3tools/client-runtime/model-label";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import { msg, useGT, useMessages, plural, part as gtPart } from "gt-react";
 import { resolveThreadOrigin } from "@t3tools/client-runtime/thread-origin";
@@ -3359,14 +3360,16 @@ export default function ChatView(props: ChatViewProps) {
             modelFallbackBannerItem(
               {
                 fallbackModelName:
-                  providerStatuses
-                    .find((provider) => provider.instanceId === fallbackSelection.instanceId)
-                    ?.models.find((model) => model.slug === fallbackSelection.model)?.name ??
-                  fallbackSelection.model,
+                  resolveModelLabel(
+                    providerStatuses.find(
+                      (provider) => provider.instanceId === fallbackSelection.instanceId,
+                    ),
+                    fallbackSelection.model,
+                  ).catalogModel?.name ?? fallbackSelection.model,
                 defaultProviderName: fallback.provider.displayName ?? fallback.provider.driver,
                 defaultModelName:
-                  fallback.provider.models.find((model) => model.slug === defaultSelection.model)
-                    ?.name ?? defaultSelection.model,
+                  resolveModelLabel(fallback.provider, defaultSelection.model).catalogModel?.name ??
+                  defaultSelection.model,
                 resetsAt: fallback.resetsAt,
                 timestampFormat,
                 onUseDefault: () =>

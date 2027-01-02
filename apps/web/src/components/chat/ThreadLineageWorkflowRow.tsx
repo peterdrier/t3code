@@ -5,7 +5,7 @@ import {
 } from "@t3tools/client-runtime/state/subagentRuntime";
 import type { SideThreadOpenIntent } from "@t3tools/client-runtime/side-thread";
 import { useSideThreadTrigger } from "../../hooks/useSideThreadTrigger";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
 import type { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { msg, T, useGT, useMessages, plural, part, type Msg } from "gt-react";
 import { ChevronDownIcon, SquareIcon } from "lucide-react";
@@ -66,6 +66,7 @@ function WorkflowMemberRow({
   environmentId,
   member,
   providerInstanceId,
+  projectId,
   anyInstanceBadge,
   driver,
   onOpen,
@@ -73,6 +74,7 @@ function WorkflowMemberRow({
   environmentId: EnvironmentId;
   member: RuntimeSubagent;
   providerInstanceId: ProviderInstanceId;
+  projectId: ProjectId | undefined;
   anyInstanceBadge: boolean;
   driver: ProviderDriverKind | undefined;
   onOpen: (threadId: string, intent: SideThreadOpenIntent) => void;
@@ -98,6 +100,7 @@ function WorkflowMemberRow({
           <ThreadRelationshipIcon
             environmentId={environmentId}
             subagent={{ providerInstanceId, driver }}
+            projectId={projectId}
             anyInstanceBadge={anyInstanceBadge}
             status={member.status}
           />
@@ -136,6 +139,7 @@ export function ThreadLineageWorkflowRow({
   group,
   header,
   providerInstanceId,
+  projectId,
   anyInstanceBadge,
   driver,
   onOpenThread,
@@ -147,6 +151,7 @@ export function ThreadLineageWorkflowRow({
   readonly group: SubagentWorkflowGroup;
   readonly header: ReactNode;
   readonly providerInstanceId: ProviderInstanceId;
+  readonly projectId: ProjectId | undefined;
   readonly anyInstanceBadge: boolean;
   readonly driver: ProviderDriverKind | undefined;
   readonly onOpenThread: (threadId: string, intent: SideThreadOpenIntent) => void;
@@ -260,6 +265,7 @@ export function ThreadLineageWorkflowRow({
                         key={member.id}
                         member={member}
                         providerInstanceId={providerInstanceId}
+                        projectId={projectId}
                         anyInstanceBadge={anyInstanceBadge}
                         driver={driver}
                         onOpen={onOpenThread}
@@ -276,6 +282,7 @@ export function ThreadLineageWorkflowRow({
               key={member.id}
               member={member}
               providerInstanceId={providerInstanceId}
+              projectId={projectId}
               anyInstanceBadge={anyInstanceBadge}
               driver={driver}
               onOpen={onOpenThread}

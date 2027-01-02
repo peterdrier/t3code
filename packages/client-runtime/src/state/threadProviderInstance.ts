@@ -1,7 +1,8 @@
 import { resolveOfficialAcpRegistryIconUrl } from "@t3tools/contracts/acpRegistry";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
 import type { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
 import type { ServerConfig } from "@t3tools/contracts/server";
+import { resolveReportedProviderEnabled } from "@t3tools/contracts/settings";
 
 import type { EnvironmentThreadShell } from "./models.ts";
 import {
@@ -31,10 +32,16 @@ function withInstanceBadges<Provider extends ThreadListProvider>(
 export type BadgedServerProvider = ReturnType<typeof resolveBadgedServerProviders>[number];
 
 /** A server's providers with the name, accent and badge their account icon shows. */
-export function resolveBadgedServerProviders(config: ServerConfig | null | undefined) {
+export function resolveBadgedServerProviders(
+  config: ServerConfig | null | undefined,
+  projectId?: ProjectId,
+) {
   return withInstanceBadges(
     config?.providers.map((provider) => ({
       ...provider,
+      enabled: projectId
+        ? resolveReportedProviderEnabled(config.settings, projectId, provider)
+        : provider.enabled,
       acpRegistryAgentId: acpRegistryAgentIdFor(config, provider),
     })) ?? [],
   );

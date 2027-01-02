@@ -44,7 +44,8 @@ import { useInspectorPane } from "../../navigation/splitView.ts";
 import type { DetailRoutes } from "../../routes.ts";
 import { environmentPresentations } from "../../state/environments.ts";
 import { peerLinkEnvironment } from "../../state/peerLinks.ts";
-import { serverEnvironment, useEnvironmentScope } from "../../state/server.ts";
+import { useEnvironmentScope } from "../../state/server.ts";
+import { environmentServerConfigsAtom } from "../../state/threadList.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
 import {
   captainRequestsAtom,
@@ -531,7 +532,7 @@ export function ThreadAgentsScreen(props?: { readonly inspector?: ThreadAgentsIn
   const parent = useAtomValue(environmentThreadShells.quietThreadShellAtom(threadRef));
   const parentShell = parent?.source ?? null;
   const isCaptain = parent?.captain != null;
-  const serverConfig = useAtomValue(serverEnvironment.configValueAtom(threadRef.environmentId));
+  const serverConfigs = useAtomValue(environmentServerConfigsAtom);
   const allProjects = useAtomValue(environmentProjects.projectsAtom);
 
   const projectsById = useMemo(() => {
@@ -653,8 +654,9 @@ export function ThreadAgentsScreen(props?: { readonly inspector?: ThreadAgentsIn
   const sharedModel = isCaptain
     ? sharedCaptainModel(
         overview.rows.map((row) =>
-          captainThreadModel(row, (remote) =>
-            remote === undefined ? serverConfig?.providers : undefined,
+          captainThreadModel(
+            row,
+            (remote) => serverConfigs.get(remote ?? environmentId)?.providers,
           ),
         ),
       )

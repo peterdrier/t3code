@@ -1035,6 +1035,7 @@ export const ThreadRelationshipsPanel = memo(function ThreadRelationshipsPanel(p
       <>
         <ThreadRelationshipIcon
           environmentId={props.environmentId}
+          projectId={currentThread?.projectId}
           subagent={
             isSubagent && !isParent && providerInstanceId
               ? { providerInstanceId, driver: agent?.driver }
@@ -1100,6 +1101,7 @@ export const ThreadRelationshipsPanel = memo(function ThreadRelationshipsPanel(p
         <ThreadLineageWorkflowRow
           key={threadId}
           environmentId={props.environmentId}
+          projectId={currentThread?.projectId}
           group={workflowGroup}
           providerInstanceId={agent.providerInstanceId}
           driver={agent.driver}
