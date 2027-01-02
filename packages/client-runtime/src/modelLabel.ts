@@ -15,14 +15,8 @@ import * as Atom from "effect/reactivity/Atom";
 import { serviceTierSpeed } from "./modelTraits.ts";
 import { resolveModelShortName } from "./providerClients.ts";
 import { resolveProvidersForCwd } from "./providerSkills.ts";
-import {
-  normalizeProviderAccentColor,
-  resolveProviderInstanceDisplayName,
-  resolveProviderInstanceInitials,
-  shouldShowInstanceBadge,
-} from "./state/providerInstanceDisplay.ts";
 import { formatModelSelectionEffort } from "./state/threadExecution.ts";
-import { acpRegistryAgentIdFor } from "./state/threadListEnvironments.ts";
+import { resolveBadgedServerProviders } from "./state/threadProviderInstance.ts";
 
 type NamedModel = Pick<ServerProviderModel, "name" | "shortName" | "subProvider">;
 
@@ -135,28 +129,19 @@ export function createModelLabelAtoms(
 ) {
   const accountsAtom = Atom.family((environmentId: EnvironmentId | null) =>
     Atom.make((get) => {
-      const config = get(configValueAtom(environmentId));
-      const entries = (config?.providers ?? []).map((provider) => ({
-        provider,
-        instanceId: provider.instanceId,
-        driverKind: provider.driver,
-        displayName: resolveProviderInstanceDisplayName(provider),
-        accentColor: normalizeProviderAccentColor(provider.accentColor),
-        enabled: provider.enabled,
-        acpRegistryAgentId: acpRegistryAgentIdFor(config?.settings, provider),
-      }));
+      const providers = resolveBadgedServerProviders(get(configValueAtom(environmentId)));
       return new Map(
-        entries.map((entry) => {
-          const { provider, instanceId, driverKind, displayName, accentColor } = entry;
-          const account = {
+        providers.map((provider) => {
+          const { driverKind, displayName, accentColor, iconUrl, showBadge, initials } = provider;
+          const account: ModelLabelAccount = {
             driverKind,
             displayName,
             accentColor,
-            acpRegistryIconUrl: provider.iconUrl,
-            showBadge: shouldShowInstanceBadge(entry, entries),
-            badgeText: resolveProviderInstanceInitials(entry, entries),
+            acpRegistryIconUrl: iconUrl,
+            showBadge,
+            badgeText: initials,
           };
-          return [instanceId, { provider, account }];
+          return [provider.instanceId, { provider, account }];
         }),
       );
     }).pipe(Atom.withLabel(`model-label-accounts:${environmentId}`)),

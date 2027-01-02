@@ -2152,7 +2152,7 @@ function Subagents({
             }}
             layout={{ minHeight: 44, flexDirection: "row", alignItems: "center", gap: 6 }}
           >
-            <View layout={ICON_SLOT}>
+            <View layout={{ minWidth: 20 }}>
               <ModelLabel
                 mode="logo"
                 {...subagentModelLabelTarget(threadRef.environmentId, agent)}

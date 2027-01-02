@@ -15,12 +15,9 @@ export type ThreadListProvider = Pick<
   readonly acpRegistryAgentId?: string | undefined;
 };
 
-export function acpRegistryAgentIdFor(
-  settings: ServerConfig["settings"] | undefined,
-  provider: ServerProvider,
-) {
+export function acpRegistryAgentIdFor(config: ServerConfig, provider: ServerProvider) {
   if (provider.driver !== "acpRegistry") return undefined;
-  const instanceConfig = settings?.providerInstances?.[provider.instanceId]?.config;
+  const instanceConfig = config.settings.providerInstances?.[provider.instanceId]?.config;
   if (instanceConfig === null || typeof instanceConfig !== "object") return undefined;
   if ("source" in instanceConfig && instanceConfig.source === "local") return undefined;
   const agentId = "agentId" in instanceConfig ? instanceConfig.agentId : undefined;
@@ -103,7 +100,7 @@ function selectEnvironment(
     displayName: provider.displayName,
     accentColor: provider.accentColor,
     iconUrl: provider.iconUrl,
-    acpRegistryAgentId: acpRegistryAgentIdFor(config.settings, provider),
+    acpRegistryAgentId: acpRegistryAgentIdFor(config, provider),
   }));
   const providers =
     prior !== undefined && sameProviders(prior.providers, selectedProviders)
